@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.7.0-9a8cff">
+  <img alt="version" src="https://img.shields.io/badge/version-0.7.1-9a8cff">
   <img alt="SillyTavern" src="https://img.shields.io/badge/SillyTavern-1.19%2B-7fd6c2">
   <img alt="storage" src="https://img.shields.io/badge/хранение-только%20в%20браузере-ffd37a">
   <img alt="network" src="https://img.shields.io/badge/сеть-не%20используется-ff7aa8">

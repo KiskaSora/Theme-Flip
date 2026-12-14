@@ -1,5 +1,5 @@
 /*
- * Theme Flip v0.7
+ * Theme Flip v0.7.1
  * Кнопка в меню волшебной палочки + панель в настройках расширений.
  *
  *  • тёмная ⇄ светлая с сохранением оттенка (в обе стороны)
@@ -55,7 +55,9 @@
         },
     };
     function lang() {
-        const l = String(localStorage.getItem('language') || navigator.language || 'en').toLowerCase();
+        let stored;
+        try { stored = localStorage.getItem('language'); } catch { /* storage unavailable */ }
+        const l = String(stored || navigator.language || 'en').toLowerCase();
         return l.startsWith('ru') ? 'ru' : 'en';
     }
     function t(key, ...args) {
@@ -66,6 +68,7 @@
     const CHAT_STYLE_ID = 'theme-flip-chat-style';
 
     const DEFAULTS = {
+        mode: null,       // explicit desired polarity; null = legacy/native until selected
         chat: true,       // перекрашивать содержимое чата (style / inline-цвета в сообщениях)
         invert: true,     // менять светлая ⇄ тёмная (иначе только перекраска)
         sat: 100,         // насыщенность, %
@@ -124,8 +127,11 @@
     };
 
     // ====== состояние ======
+    const bounded = (v, fallback, min, max) => typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+    const validTime = v => typeof v === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v);
     let settings = loadSettings();
-    let enabled = localStorage.getItem(LS_ENABLED) === '1';
+    let enabled = false;
+    try { enabled = localStorage.getItem(LS_ENABLED) === '1'; } catch { /* storage unavailable */ }
     let active = false;                 // наш слой сейчас наложен
     let lastPlan = null;
     let lastBaseLight = false;
@@ -139,7 +145,20 @@
 
     function loadSettings() {
         try {
-            return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(LS_SETTINGS) || '{}') };
+            const p = JSON.parse(localStorage.getItem(LS_SETTINGS) || '{}') || {};
+            return {
+                mode: ['light','dark'].includes(p.mode) ? p.mode : null,
+                chat: typeof p.chat === 'boolean' ? p.chat : DEFAULTS.chat,
+                invert: typeof p.invert === 'boolean' ? p.invert : DEFAULTS.invert,
+                tintOn: typeof p.tintOn === 'boolean' ? p.tintOn : DEFAULTS.tintOn,
+                tint: typeof p.tint === 'string' && /^#[0-9a-f]{6}$/i.test(p.tint) ? p.tint.toLowerCase() : DEFAULTS.tint,
+                sat: bounded(p.sat, DEFAULTS.sat, 30, 160),
+                bgShift: bounded(p.bgShift, DEFAULTS.bgShift, -10, 6),
+                tintAmt: bounded(p.tintAmt, DEFAULTS.tintAmt, 0, 100),
+                auto: ['off','system','time'].includes(p.auto) ? p.auto : DEFAULTS.auto,
+                from: validTime(p.from) ? p.from : DEFAULTS.from,
+                to: validTime(p.to) ? p.to : DEFAULTS.to,
+            };
         } catch { return { ...DEFAULTS }; }
     }
     function saveSettings() {
@@ -180,14 +199,14 @@
         const alphaOf = (raw) => {
             if (raw === undefined) return 1;
             const v = parseFloat(raw);
-            if (isNaN(v)) return 1;
-            return String(raw).trim().endsWith('%') ? v / 100 : v;
+            if (!Number.isFinite(v)) return 1;
+            return clamp(String(raw).trim().endsWith('%') ? v / 100 : v, 0, 1);
         };
         let m = str.match(/^rgba?\(([^)]+)\)$/i);
         if (m) {
             const raw = m[1].split(/[\s,\/]+/).filter(Boolean);
-            const p = raw.slice(0, 3).map(parseFloat);
-            if (p.length < 3 || p.some(isNaN)) return null;
+            const p = raw.slice(0, 3).map(v => clamp(parseFloat(v) * (v.endsWith('%') ? 255 / 100 : 1), 0, 255));
+            if (p.length < 3 || p.some(v => !Number.isFinite(v))) return null;
             return { r: p[0], g: p[1], b: p[2], a: alphaOf(raw[3]) };
         }
         m = str.match(/^hsla?\(([^)]+)\)$/i);
@@ -195,7 +214,9 @@
             const raw = m[1].split(/[\s,\/]+/).filter(Boolean);
             const p = raw.slice(0, 3).map(parseFloat);
             if (p.length < 3 || p.some(isNaN)) return null;
-            return { ...hslToRgb(p[0], p[1], p[2]), a: alphaOf(raw[3]) };
+            const unit = raw[0].toLowerCase();
+            const hue = p[0] * (unit.endsWith('turn') ? 360 : unit.endsWith('grad') ? 0.9 : unit.endsWith('rad') ? 180 / Math.PI : 1);
+            return { ...hslToRgb(hue, clamp(p[1], 0, 100), clamp(p[2], 0, 100)), a: alphaOf(raw[3]) };
         }
         return null;
     }
@@ -292,12 +313,30 @@
     const convert = (role, c) => fmtObj(convertHsl(role, c));
 
     // ====== цвета внутри Custom CSS / чата ======
-    const COLOR_RE = /#[0-9a-fA-F]{8}\b|#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3,4}\b|rgba?\([^)]*\)|hsla?\([^)]*\)|\b(?:white|black)\b/gi;
-    const URL_RE = /(url\((?:[^()"']|"[^"]*"|'[^']*')*\))/gi;
+    // Protect CSS strings, URLs and complete identifiers (including custom property names).
+    const COLOR_RE = /url\((?:\\.|[^()"']|"[^"\\]*(?:\\.[^"\\]*)*"|'[^'\\]*(?:\\.[^'\\]*)*')*\)|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|#[0-9a-fA-F]{8}(?![\w-])|#[0-9a-fA-F]{6}(?![\w-])|#[0-9a-fA-F]{3,4}(?![\w-])|(?:rgba?|hsla?)\([^()]*\)|[-_a-zA-Z][\w-]*/gi;
     const TEXT_PROPS = /^(color|caret-color|accent-color|fill|stroke|-webkit-text-fill-color|-webkit-text-stroke-color|text-decoration-color|column-rule-color)$/;
-    // шорткаты пропускаем: их значения уже есть в «длинных» свойствах,
-    // а перезапись шортката сбросила бы соседние поля (картинку фона и т.п.)
-    const SHORTHAND = /^(background|border|border-(top|right|bottom|left)|outline|text-decoration|column-rule)$/;
+    const LONGHANDS = {
+        background: ['background-color','background-image'],
+        border: ['border-top-color','border-right-color','border-bottom-color','border-left-color'],
+        'border-top': ['border-top-color'], 'border-right': ['border-right-color'],
+        'border-bottom': ['border-bottom-color'], 'border-left': ['border-left-color'],
+        'border-color': ['border-top-color','border-right-color','border-bottom-color','border-left-color'],
+        outline: ['outline-color'], 'text-decoration': ['text-decoration-color'],
+        'column-rule': ['column-rule-color'],
+        'border-block': ['border-block-start-color','border-block-end-color'],
+        'border-inline': ['border-inline-start-color','border-inline-end-color'],
+        'border-block-start': ['border-block-start-color'], 'border-block-end': ['border-block-end-color'],
+        'border-inline-start': ['border-inline-start-color'], 'border-inline-end': ['border-inline-end-color'],
+    };
+    function declarations(st) {
+        const props = new Set();
+        for (let i = 0; i < st.length; i++) {
+            const prop = st[i];
+            for (const p of LONGHANDS[prop] || [prop]) props.add(p);
+        }
+        return [...props].map(p => [p, st.getPropertyValue(p)]).filter(([,v]) => v);
+    }
 
     // какую роль играет цвет — зависит от свойства и от его яркости
     // (яркость нормализуется так, будто исходная тема тёмная)
@@ -323,21 +362,18 @@
 
     // возвращает новое значение или null, если менять нечего
     function convertValue(prop, value) {
-        if (!value || SHORTHAND.test(prop)) return null;
+        if (!value || !(prop.startsWith('--') || TEXT_PROPS.test(prop) || /^(?:background(?:-color|-image)?|(?:border|outline)(?:-[a-z]+)*-color|border-image-source|box-shadow|text-shadow|filter|backdrop-filter)$/i.test(prop))) return null;
         let changed = false;
-        const parts = value.split(URL_RE);   // url(...) не трогаем
-        const out = parts.map((seg, i) => {
-            if (i % 2) return seg;
-            return seg.replace(COLOR_RE, m => {
-                const c = parseColor(m);
-                if (!c) return m;
-                const role = roleFor(prop, rgbToHsl(c.r, c.g, c.b));
-                if (!role) return m;
-                changed = true;
-                return convert(role, c);
-            });
+        const out = value.replace(COLOR_RE, m => {
+            const c = parseColor(m);
+            if (!c || c.a === 0) return m;
+            const role = roleFor(prop, rgbToHsl(c.r, c.g, c.b));
+            if (!role) return m;
+            const next = convert(role, c);
+            changed = true;
+            return next;
         });
-        return changed ? out.join('') : null;
+        return changed ? out : null;
     }
 
     // CSSOM -> новый CSS только с перекрашенными объявлениями
@@ -345,9 +381,8 @@
         if (typeof CSSStyleRule !== 'undefined' && rule instanceof CSSStyleRule) {
             let decl = '';
             const st = rule.style;
-            for (let i = 0; i < st.length; i++) {
-                const prop = st[i];
-                const out = convertValue(prop, st.getPropertyValue(prop));
+            for (const [prop, value] of declarations(st)) {
+                const out = convertValue(prop, value);
                 if (out) decl += `${prop}:${out} !important;`;
             }
             return decl ? `${rule.selectorText}{${decl}}` : '';
@@ -375,6 +410,12 @@
             }
             return any ? `@keyframes ${rule.name}{${frames}}` : '';
         }
+        // Preserve modern grouping rules without rewriting their selectors or conditions.
+        if (rule.cssRules && /^@(layer|container|scope|starting-style)\b/i.test(rule.cssText)) {
+            const head = rule.cssText.slice(0, rule.cssText.indexOf('{')).trim();
+            const inner = Array.from(rule.cssRules).map(ruleToCss).join('');
+            return inner ? head + '{' + inner + '}' : '';
+        }
         return '';
     }
 
@@ -392,8 +433,8 @@
             el = document.createElement('style');
             el.id = id;
         }
-        el.textContent = css;
-        document.head.appendChild(el); // всегда последним, чтобы перебивать остальные
+        if (el.textContent !== css) el.textContent = css;
+        if (el.parentNode !== document.head || el !== document.head.lastElementChild) document.head.appendChild(el); // всегда последним, чтобы перебивать остальные
     }
 
     function removeAll() {
@@ -405,54 +446,79 @@
     // ====== чат: <style> и inline-цвета в сообщениях ======
     // Работаем инкрементально: обрабатываем только новые узлы, а не весь чат,
     // и не чаще раза в 250 мс. Уже просмотренные элементы повторно не читаются.
-    let ctxVer = 0;                       // растёт при каждом пересчёте палитры
-    let seen = new WeakSet();             // inline-элементы, которые уже просмотрены
-    const colored = new Set();            // элементы, у которых мы подменили inline-цвета
-    const styleCache = new WeakMap();     // <style> в чате -> { ver, css }
+    let ctxVer = 0;
+    let paletteKey = '';
+    let seen = new WeakMap();
+    const colored = new Set();
+    const styleCache = new WeakMap();
     const pendingNodes = new Set();
     let pendingFull = false, styleDirty = false, reconvert = false;
+    let chatObserver = null, chatHostObserver = null, observedChat = null;
 
-    function inlineOne(el) {
-        const hadOrig = el.dataset.tfOrig !== undefined;
-        const orig = hadOrig ? el.dataset.tfOrig : el.getAttribute('style');
-        if (!orig) return;
-        if (hadOrig) el.setAttribute('style', orig);   // пересчёт — начинаем с оригинала
-        const st = el.style;
-        const patches = [];
-        for (let i = 0; i < st.length; i++) {
-            const prop = st[i];
-            const out = convertValue(prop, st.getPropertyValue(prop));
-            if (out) patches.push([prop, out]);
-        }
-        if (patches.length) {
-            el.dataset.tfOrig = orig;
-            patches.forEach(([p, v]) => el.style.setProperty(p, v, 'important'));
-            colored.add(el);
-        } else {
-            delete el.dataset.tfOrig;
-            colored.delete(el);
-        }
+    // Keep an exact original when possible; merge external edits per declaration
+    // instead of restoring an obsolete whole style attribute over another extension.
+    function styleMap(raw) {
+        const st = document.createElement('span').style;
+        st.cssText = raw || '';
+        const map = new Map();
+        for (const [p,v] of declarations(st)) map.set(p, [v, st.getPropertyPriority(p)]);
+        return { st, map };
     }
-
+    function originalNow(el, state) {
+        const raw = el.getAttribute('style');
+        if (!state || raw === state.applied) return state ? state.original : raw;
+        const base = styleMap(state.original);
+        const old = styleMap(state.applied).map;
+        const now = styleMap(raw).map;
+        for (const p of new Set([...old.keys(), ...now.keys()])) {
+            const a = old.get(p), b = now.get(p);
+            if (a?.[0] === b?.[0] && a?.[1] === b?.[1]) continue;
+            if (b) base.st.setProperty(p, b[0], b[1]); else base.st.removeProperty(p);
+        }
+        return base.st.cssText || (raw === null ? null : '');
+    }
+    function writeInline(el, raw) {
+        if (el.getAttribute('style') === raw) return;
+        if (raw === null) el.removeAttribute('style'); else el.setAttribute('style', raw);
+    }
+    function restoreInline(el) {
+        const state = seen.get(el);
+        if (state?.applied !== undefined) writeInline(el, originalNow(el, state));
+        seen.delete(el);
+        colored.delete(el);
+    }
+    function inlineOne(el, force = false) {
+        const state = seen.get(el), raw = el.getAttribute('style');
+        if (!force && state && raw === state.applied && state.ver === ctxVer) return;
+        const original = originalNow(el, state);
+        const st = document.createElement('span').style;
+        st.cssText = original || '';
+        let patches = 0;
+        for (const [prop, value] of declarations(st)) {
+            const out = convertValue(prop, value);
+            if (out) { st.setProperty(prop, out, 'important'); patches++; }
+        }
+        const applied = patches ? st.cssText : original;
+        seen.set(el, { original, applied, ver: ctxVer });
+        if (patches) colored.add(el); else colored.delete(el);
+        writeInline(el, applied);
+    }
     function scanNode(n) {
         const visit = el => {
             if (el.tagName === 'STYLE') { styleDirty = true; return; }
-            if (seen.has(el)) return;
-            seen.add(el);
             inlineOne(el);
         };
-        if (n.matches && n.matches('style,[style]')) visit(n);
-        if (n.querySelectorAll) n.querySelectorAll('style,[style]').forEach(visit);
+        if (n.matches?.('style,[style]') || seen.has(n)) visit(n);
+        n.querySelectorAll?.('style,[style]').forEach(visit);
     }
-
     function rebuildChatStyles() {
-        const chat = document.getElementById('chat');
-        if (!chat) return;
+        if (!observedChat) return;
         let css = '';
-        chat.querySelectorAll('style').forEach(st => {
+        observedChat.querySelectorAll('style').forEach(st => {
             let c = styleCache.get(st);
-            if (!c || c.ver !== ctxVer) {
-                c = { ver: ctxVer, css: st.sheet ? sheetToCss(st.sheet) : '' };
+            const source = st.textContent;
+            if (!c || c.ver !== ctxVer || c.source !== source) {
+                c = { ver: ctxVer, source, css: st.sheet ? sheetToCss(st.sheet) : '' };
                 styleCache.set(st, c);
             }
             css += c.css + '\n';
@@ -462,65 +528,81 @@
             setStyle(CHAT_STYLE_ID, css.trim());
         }
     }
-
     function chatWork() {
-        if (!active || !settings.chat) { pendingNodes.clear(); pendingFull = false; return; }
-        const chat = document.getElementById('chat');
-        if (!chat) return;
+        if (!active || !settings.chat || !observedChat) { pendingNodes.clear(); pendingFull = false; return; }
+        for (const el of colored) if (!observedChat.contains(el)) restoreInline(el);
         if (pendingFull) {
-            pendingFull = false; reconvert = false; chatPrimed = true;
+            pendingFull = false; chatPrimed = true;
             pendingNodes.clear();
-            scanNode(chat);
+            scanNode(observedChat);
             styleDirty = true;
         } else {
-            for (const n of pendingNodes) if (n.isConnected) scanNode(n);
+            for (const n of pendingNodes) if (observedChat.contains(n)) scanNode(n);
             pendingNodes.clear();
         }
         if (reconvert) {
             reconvert = false;
-            for (const el of [...colored]) {
-                if (!el.isConnected) colored.delete(el); else inlineOne(el);
-            }
+            for (const el of [...colored]) inlineOne(el);
+            // Previously unchanged elements can become relevant under a new tint.
+            observedChat.querySelectorAll('[style]').forEach(el => inlineOne(el));
         }
         if (styleDirty) { styleDirty = false; rebuildChatStyles(); }
     }
-
-    // delay — не чаще раза в delay мс; trailing=true — ждать паузы (для ползунков)
     function scheduleChatWork(delay = 250, trailing = false) {
         if (chatTimer) { if (!trailing) return; clearTimeout(chatTimer); }
         chatTimer = setTimeout(() => { chatTimer = null; chatWork(); }, delay);
     }
-
     function onChatMutations(records) {
         if (!active || !settings.chat) return;
+        let work = false;
         for (const r of records) {
-            for (const n of r.addedNodes) if (n.nodeType === 1) pendingNodes.add(n);
-            for (const n of r.removedNodes) {
-                if (n.nodeType === 1 && (n.tagName === 'STYLE' || (n.querySelector && n.querySelector('style')))) {
-                    styleDirty = true;
-                }
+            if (r.type === 'attributes') {
+                const state = seen.get(r.target);
+                if (state && r.target.getAttribute('style') === state.applied) continue;
+                pendingNodes.add(r.target); work = true; continue;
+            }
+            const target = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+            if (target?.tagName === 'STYLE') { styleCache.delete(target); styleDirty = true; work = true; }
+            for (const n of r.addedNodes) if (n.nodeType === 1) { pendingNodes.add(n); work = true; }
+            for (const n of r.removedNodes) if (n.nodeType === 1) {
+                work = true;
+                if (n.tagName === 'STYLE' || n.querySelector?.('style')) styleDirty = true;
             }
         }
         if (pendingNodes.size > 300) { pendingNodes.clear(); pendingFull = true; }
-        scheduleChatWork(250);
+        if (work) scheduleChatWork(250);
     }
-
     function removeChat() {
-        clearTimeout(chatTimer);
-        chatTimer = null;
+        chatObserver?.disconnect(); chatObserver = null;
+        chatHostObserver?.disconnect(); chatHostObserver = null;
+        observedChat = null;
+        clearTimeout(chatTimer); chatTimer = null;
         pendingNodes.clear();
         pendingFull = false; styleDirty = false; reconvert = false;
         document.getElementById(CHAT_STYLE_ID)?.remove();
         lastChatCss = null;
-        for (const el of colored) {
-            if (el.dataset.tfOrig !== undefined) {
-                el.setAttribute('style', el.dataset.tfOrig);
-                delete el.dataset.tfOrig;
-            }
-        }
-        colored.clear();
-        seen = new WeakSet();
+        for (const el of [...colored]) restoreInline(el);
+        seen = new WeakMap();
         chatPrimed = false;
+    }
+    function attachChat() {
+        if (!active || !settings.chat) return;
+        const chat = document.getElementById('chat');
+        if (chat === observedChat && chatObserver) return;
+        removeChat();
+        observedChat = chat;
+        if (chat) {
+            chatObserver = new MutationObserver(onChatMutations);
+            chatObserver.observe(chat, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'], characterData: true });
+            pendingFull = true;
+        }
+        if (document.body) {
+            chatHostObserver = new MutationObserver(() => {
+                if (observedChat?.isConnected && observedChat.id === 'chat') return;
+                if (document.getElementById('chat') !== observedChat) { attachChat(); scheduleChatWork(0); }
+            });
+            chatHostObserver.observe(document.body, { childList: true, subtree: true });
+        }
     }
 
     // ====== фон страницы ======
@@ -579,6 +661,7 @@
         let target = src;
         if (settings.invert) {
             if (want) target = want;
+            else if (settings.mode) target = settings.mode;
             else if (enabled) target = src === 'dark' ? 'light' : 'dark';
         }
         if (target === src && !hasRecolor(derive())) return null;
@@ -635,6 +718,7 @@
     }
 
     // ====== применение ======
+    let customCache = null;
     function doApply(o = {}) {
         // сначала убираем свой слой, чтобы прочитать оригинальные значения темы
         document.getElementById(STYLE_ID)?.remove();
@@ -645,6 +729,9 @@
         const baseLight = rgbToHsl(tint.r, tint.g, tint.b).l > 55;
 
         lastBaseLight = baseLight;
+        if (enabled && !settings.mode && settings.auto === 'off' && settings.invert) {
+            settings.mode = baseLight ? 'dark' : 'light'; saveSettings();
+        }
         const p = plan(baseLight);
         lastPlan = p;
         lastWant = autoWant();
@@ -668,9 +755,16 @@
         }
         css += '}\n';
 
-        // 2) цвета из Custom CSS темы
+        // 2) Custom CSS: reuse the last conversion if source and palette are unchanged.
+        const key = JSON.stringify([ctx.src, ctx.target, S, TUNE]);
         const custom = document.getElementById('custom-style');
-        if (custom && custom.sheet) css += sheetToCss(custom.sheet);
+        const source = custom?.textContent;
+        if (custom && custom.sheet) {
+            if (!customCache || customCache.el !== custom || customCache.source !== source || customCache.key !== key || o.force) {
+                customCache = { el: custom, source, key, css: sheetToCss(custom.sheet) };
+            }
+            css += customCache.css;
+        } else customCache = null;
 
         // 3) фон страницы
         if (p.src !== p.target) css += pageBgCss(tint);
@@ -679,11 +773,15 @@
         active = true;
 
         // 4) сообщения чата (при движении ползунка — отложенно и не чаще раза в 250 мс)
-        ctxVer++;
+        const changed = key !== paletteKey;
+        if (changed) { paletteKey = key; ctxVer++; }
         if (!settings.chat) removeChat();
-        else if (!chatPrimed) pendingFull = true;
-        else { reconvert = true; styleDirty = true; }
-        if (settings.chat) { if (o.live) scheduleChatWork(400, true); else chatWork(); }
+        else {
+            attachChat();
+            if (!chatPrimed) pendingFull = true;
+            else if (changed || o.force) { reconvert = true; styleDirty = true; }
+            if (o.live) scheduleChatWork(400, true); else chatWork();
+        }
         updateUi();
     }
 
@@ -701,7 +799,7 @@
     }
 
     function refresh({ animate = false, live = false } = {}) {
-        const run = () => doApply({ live });
+        const run = () => doApply({ live, force: !live && !animate });
         if (animate) transition(run); else run();
     }
 
@@ -716,7 +814,7 @@
         const base = lastBaseLight ? 'light' : 'dark';
         const cur = lastPlan ? lastPlan.target : base;
         if (icon) {
-            const light = cur === 'light' && cur !== base;
+            const light = cur === 'light';
             icon.classList.toggle('fa-sun', light);
             icon.classList.toggle('fa-moon', !light);
         }
@@ -729,6 +827,7 @@
         const base = lastBaseLight ? 'light' : 'dark';
         if (settings.auto !== 'off') { settings.auto = 'off'; setupAuto(); }
         settings.invert = true;
+        settings.mode = want;
         saveSettings();
         enabled = want !== base;
         saveEnabled();
@@ -737,19 +836,8 @@
     }
 
     function onButton() {
-        if (settings.auto !== 'off') {
-            // ручное переключение отключает авто-режим
-            const flipped = !!lastPlan && lastPlan.src !== lastPlan.target;
-            settings.auto = 'off';
-            saveSettings();
-            setupAuto();
-            enabled = !flipped;
-            syncPanel();
-        } else {
-            enabled = !enabled;
-        }
-        saveEnabled();
-        refresh({ animate: true });
+        const current = lastPlan?.target || (lastBaseLight ? 'light' : 'dark');
+        setPolarity(current === 'light' ? 'dark' : 'light');
     }
 
     function addButton() {
@@ -876,7 +964,7 @@
             settings.chat = e.target.checked;
             saveSettings();
             if (!settings.chat) removeChat();
-            else if (active) { pendingFull = true; chatWork(); }
+            else if (active) { attachChat(); pendingFull = true; chatWork(); }
         });
         $('tf_invert').addEventListener('change', e => { settings.invert = e.target.checked; changed(true); });
 
@@ -915,8 +1003,9 @@
         $('tf_pr_import').addEventListener('click', () => $('tf_pr_file').click());
         $('tf_pr_file').addEventListener('change', async e => {
             const f = e.target.files && e.target.files[0];
-            if (f) importText(await f.text());
-            e.target.value = '';
+            try { if (f) { if (f.size > 1024 * 1024) throw Error('File too large'); importText(await f.text()); } }
+            catch { notify('error', t('badFile')); }
+            finally { e.target.value = ''; }
         });
         $('tf_pr_list').addEventListener('click', e => {
             const del = e.target.closest('[data-del]');
@@ -937,8 +1026,8 @@
 
     // ====== пресеты: маленький «рецепт» перекраски (≈60 байт), а не копия темы ======
     function sanitizePreset(p) {
-        if (!p || typeof p !== 'object') return null;
-        const n = String(p.n ?? '').trim().slice(0, 30);
+        if (!p || typeof p !== 'object' || Array.isArray(p) || typeof p.n !== 'string') return null;
+        const n = p.n.trim().slice(0, 30);
         if (!n) return null;
         return {
             n,
@@ -1008,7 +1097,7 @@
         settings.sat = p.s;
         settings.bgShift = p.b;
         settings.invert = true;
-        if (p.m) { enabled = (p.m === 'l' ? 'light' : 'dark') !== base; saveEnabled(); }
+        if (p.m) { settings.mode = p.m === 'l' ? 'light' : 'dark'; enabled = settings.mode !== base; saveEnabled(); }
         if (settings.auto !== 'off') { settings.auto = 'off'; setupAuto(); }
         saveSettings();
         syncPanel();
@@ -1055,6 +1144,7 @@
     }
 
     function importText(text) {
+        if (typeof text !== 'string' || text.length > 1024 * 1024) { notify('error', t('badFile')); return 0; }
         let data;
         try { data = JSON.parse(text); } catch { notify('error', t('badFile')); return 0; }
         const incoming = Array.isArray(data) ? data : Array.isArray(data?.presets) ? data.presets : [data];
@@ -1075,46 +1165,49 @@
     function onSystemChange() { if (settings.auto === 'system') refresh({ animate: true }); }
 
     function setupAuto() {
-        clearInterval(autoTimer);
-        autoTimer = null;
+        clearTimeout(autoTimer); autoTimer = null;
         if (mq) { mq.removeEventListener?.('change', onSystemChange); mq = null; }
         if (settings.auto === 'time') {
-            autoTimer = setInterval(() => {
+            const tick = () => {
+                if (settings.auto !== 'time') return;
                 if (autoWant() !== lastWant) refresh({ animate: true });
-            }, 30000);
+                const now = new Date();
+                autoTimer = setTimeout(tick, 60000 - now.getSeconds() * 1000 - now.getMilliseconds() + 50);
+            };
+            const now = new Date();
+            autoTimer = setTimeout(tick, 60000 - now.getSeconds() * 1000 - now.getMilliseconds() + 50);
         } else if (settings.auto === 'system' && window.matchMedia) {
             mq = window.matchMedia('(prefers-color-scheme: light)');
             mq.addEventListener?.('change', onSystemChange);
         }
     }
 
-    // ====== слежение: смена темы, правка Custom CSS, новые сообщения ======
+    // ====== watch source changes, including replacement of the custom-style node ======
     function scheduleFull() {
         clearTimeout(fullTimer);
-        fullTimer = setTimeout(() => doApply(), 200);
+        fullTimer = setTimeout(() => { fullTimer = null; doApply(); }, 200);
     }
 
     function watch() {
-        // ST меняет переменные на :root при смене темы
         new MutationObserver(scheduleFull)
             .observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
-
-        // Custom CSS перезаписали (ST пишет его в <style id="custom-style">)
-        let tries = 0;
-        const hook = setInterval(() => {
-            const custom = document.getElementById('custom-style');
+        let custom = null, observer = null;
+        const bindCustom = () => {
+            const next = document.getElementById('custom-style');
+            if (next === custom) return;
+            observer?.disconnect(); observer = null;
+            custom = next; customCache = null;
             if (custom) {
-                clearInterval(hook);
-                new MutationObserver(scheduleFull)
-                    .observe(custom, { childList: true, characterData: true, subtree: true });
-            } else if (++tries > 40) clearInterval(hook);
-        }, 500);
-
-        // новые сообщения / смена чата
-        const chat = document.getElementById('chat');
-        if (chat) {
-            new MutationObserver(onChatMutations).observe(chat, { childList: true, subtree: true });
-        }
+                observer = new MutationObserver(() => { customCache = null; scheduleFull(); });
+                observer.observe(custom, { childList: true, characterData: true, subtree: true });
+            }
+            scheduleFull();
+        };
+        bindCustom();
+        new MutationObserver(bindCustom).observe(document.head, { childList: true });
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && settings.auto !== 'off' && autoWant() !== lastWant) refresh();
+        });
     }
 
     // ====== старт ======
