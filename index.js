@@ -183,7 +183,7 @@
         if (!str) return null;
         str = str.trim();
         const low = str.toLowerCase();
-        if (NAMED[low]) return { r: NAMED[low][0], g: NAMED[low][1], b: NAMED[low][2], a: 1 };
+        if (Object.prototype.hasOwnProperty.call(NAMED, low)) return { r: NAMED[low][0], g: NAMED[low][1], b: NAMED[low][2], a: 1 };
         if (str[0] === '#') {
             let h = str.slice(1);
             if (!/^[0-9a-fA-F]+$/.test(h)) return null;
@@ -251,6 +251,7 @@
         const base = rgbToHsl(c.r, c.g, c.b);
         let { h, s, l } = base;
         let a = c.a;
+        if (a === 0) return { h, s, l, a };
 
         if (ctx.target !== ctx.src && role !== 'other') {
             const lx = ctx.src === 'dark' ? base.l : 100 - base.l;
@@ -450,7 +451,7 @@
     let paletteKey = '';
     let seen = new WeakMap();
     const colored = new Set();
-    const styleCache = new WeakMap();
+    let styleCache = new WeakMap();
     const pendingNodes = new Set();
     let pendingFull = false, styleDirty = false, reconvert = false;
     let chatObserver = null, chatHostObserver = null, observedChat = null;
@@ -466,7 +467,9 @@
     }
     function originalNow(el, state) {
         const raw = el.getAttribute('style');
-        if (!state || raw === state.applied) return state ? state.original : raw;
+        if (!state) return raw;
+        if (raw === state.applied) return state.original;
+        if (raw === null || state.original === state.applied) return raw;
         const base = styleMap(state.original);
         const old = styleMap(state.applied).map;
         const now = styleMap(raw).map;
@@ -523,10 +526,15 @@
             }
             css += c.css + '\n';
         });
-        if (css !== lastChatCss) {
+        if (css !== lastChatCss || (css.trim() && !document.getElementById(CHAT_STYLE_ID))) {
             lastChatCss = css;
             setStyle(CHAT_STYLE_ID, css.trim());
         }
+        ensureChatOrder();
+    }
+    function ensureChatOrder() {
+        const theme = document.getElementById(STYLE_ID), chat = document.getElementById(CHAT_STYLE_ID);
+        if (theme && chat && (chat.compareDocumentPosition(theme) & 4)) document.head.appendChild(chat);
     }
     function chatWork() {
         if (!active || !settings.chat || !observedChat) { pendingNodes.clear(); pendingFull = false; return; }
@@ -584,6 +592,7 @@
         for (const el of [...colored]) restoreInline(el);
         seen = new WeakMap();
         chatPrimed = false;
+        styleCache = new WeakMap();
     }
     function attachChat() {
         if (!active || !settings.chat) return;
@@ -770,6 +779,7 @@
         if (p.src !== p.target) css += pageBgCss(tint);
 
         setStyle(STYLE_ID, css);
+        ensureChatOrder();
         active = true;
 
         // 4) сообщения чата (при движении ползунка — отложенно и не чаще раза в 250 мс)
@@ -779,7 +789,7 @@
         else {
             attachChat();
             if (!chatPrimed) pendingFull = true;
-            else if (changed || o.force) { reconvert = true; styleDirty = true; }
+            else if (changed || o.force) { reconvert = true; styleDirty = true; if (o.force) styleCache = new WeakMap(); }
             if (o.live) scheduleChatWork(400, true); else chatWork();
         }
         updateUi();
@@ -799,13 +809,14 @@
     }
 
     function refresh({ animate = false, live = false } = {}) {
+        if (!live) { clearTimeout(liveTimer); liveTimer = null; }
         const run = () => doApply({ live, force: !live && !animate });
         if (animate) transition(run); else run();
     }
 
     function refreshLive() {      // для ползунков: без анимации, с задержкой
         clearTimeout(liveTimer);
-        liveTimer = setTimeout(() => refresh({ animate: false, live: true }), 100);
+        liveTimer = setTimeout(() => { liveTimer = null; refresh({ animate: false, live: true }); }, 100);
     }
 
     // ====== кнопка и панель ======
@@ -1032,10 +1043,10 @@
         return {
             n,
             m: p.m === 'l' || p.m === 'd' ? p.m : '',
-            t: /^#[0-9a-fA-F]{6}$/.test(p.t) ? p.t.toLowerCase() : '',
-            a: clamp(Math.round(+p.a || 0), 0, 100),
-            s: clamp(Math.round(+p.s || 100), 30, 160),
-            b: clamp(Math.round(+p.b || 0), -10, 6),
+            t: typeof p.t === 'string' && /^#[0-9a-fA-F]{6}$/.test(p.t) ? p.t.toLowerCase() : '',
+            a: Math.round(bounded(p.a, 0, 0, 100)),
+            s: Math.round(bounded(p.s, 100, 30, 160)),
+            b: Math.round(bounded(p.b, 0, -10, 6)),
         };
     }
 
