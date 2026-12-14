@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.7.1-9a8cff">
+  <img alt="version" src="https://img.shields.io/badge/version-0.8.0-9a8cff">
   <img alt="SillyTavern" src="https://img.shields.io/badge/SillyTavern-1.19%2B-7fd6c2">
   <img alt="storage" src="https://img.shields.io/badge/storage-browser%20only-ffd37a">
   <img alt="network" src="https://img.shields.io/badge/network-none-ff7aa8">
@@ -148,3 +148,7 @@ Bug reports with a screenshot and the theme name are the most helpful. If a colo
 ## 📄 License
 
 Choose and add a license file (for example MIT) before publishing.
+
+### Color engine 0.8.0
+
+OKLCH mapping preserves hue and compresses chroma to sRGB. Contrast targets (4.5:1 for text, 3:1 for borders) apply to known theme surfaces and explicit solid backgrounds within the same rule. Images and transparency can prevent guaranteed contrast. Literal OKLCH, OKLab, HWB, RGB, HSL and browser-supported named colors are handled; relative colors and other advanced expressions are not fully supported. Recognizable status selectors retain hue. Existing presets remain compatible.

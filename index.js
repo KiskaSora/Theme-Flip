@@ -1,5 +1,5 @@
 /*
- * Theme Flip v0.7.1
+ * Theme Flip v0.8.0
  * Кнопка в меню волшебной палочки + панель в настройках расширений.
  *
  *  • тёмная ⇄ светлая с сохранением оттенка (в обе стороны)
@@ -81,35 +81,11 @@
         to: '20:00',      // ... до
     };
 
-    // ====== НАСТРОЙКИ "ПРИЯТНОСТИ" — крути под себя ======
+    // Perceptual OKLCH palette tuning (lightness and chroma: 0..1).
     const TUNE = {
-        // фоны (панели, пузыри сообщений)
-        bgLightMin: 88,      // самая тёмная светлота фона (в светлой теме)
-        bgLightRange: 8,     // + до этого (итого 88..96)
-        bgSatMul: 0.8,       // насыщенность фона (меньше = пастельнее)
-        bgSatMax: 70,
-        darkBgBoost: 3,      // насколько фон тёмной темы светлее чистого «зеркала»
-        // основной текст
-        textLightMin: 10,
-        textLightMul: 0.5,
-        textSatMax: 40,
-        // курсив / em
-        emLightMin: 28,
-        emLightMul: 0.3,
-        // акценты (цитаты, подчёркивание, розовые заголовки и т.п.)
-        accentShift: 28,
-        accentLightMin: 32,
-        accentLightMax: 48,
-        accentSatMax: 85,
-        // рамки
-        borderLightMin: 70,
-        borderLightMax: 82,
-        borderSatMul: 0.6,
-        // тень (в светлой теме слабее)
-        shadowAlphaMul: 0.35,
-        // фон страницы за прозрачными панелями (светлее/темнее панелей)
-        pageDeltaLight: -4,
-        pageDeltaDark: -3,
+        lightBgTop: .985, lightBgSpan: .52, darkBgFloor: .105, darkBgSpan: .76,
+        textContrast: 4.5, borderContrast: 3, tintHueMax: .82, shadowAlphaMul: .40,
+        pageDeltaLight: -.035, pageDeltaDark: -.035,
     };
 
     const VARS = {
@@ -218,7 +194,44 @@
             const hue = p[0] * (unit.endsWith('turn') ? 360 : unit.endsWith('grad') ? 0.9 : unit.endsWith('rad') ? 180 / Math.PI : 1);
             return { ...hslToRgb(hue, clamp(p[1], 0, 100), clamp(p[2], 0, 100)), a: alphaOf(raw[3]) };
         }
-        return null;
+        // Literal CSS Color 4 forms; relative/contextual colors remain unchanged.
+        m=str.match(/^(oklch|oklab|hwb)\(([^()]+)\)$/i);
+        if(m){
+            const raw=m[2].split(/[\s,\/]+/).filter(Boolean);
+            if(raw.length<3||raw.length>4)return null;
+            const p=raw.slice(0,3).map(parseFloat);
+            if(p.some(v=>!Number.isFinite(v)))return null;
+            const angle=(v,n)=>n*(v.endsWith('turn')?360:v.endsWith('grad')?.9:v.endsWith('rad')?180/Math.PI:1);
+            const unit=(v,n,scale)=>v.endsWith('%')?n*scale/100:n;
+            const a=alphaOf(raw[3]),kind=m[1].toLowerCase();
+            if(kind==='hwb'){
+                const w=clamp(p[1]/100,0,1),b=clamp(p[2]/100,0,1);
+                if(w+b>=1){const g=255*w/(w+b);return {r:g,g,b:g,a};}
+                const rgb=hslToRgb(angle(raw[0],p[0]),100,50);
+                return {r:rgb.r*(1-w-b)+255*w,g:rgb.g*(1-w-b)+255*w,b:rgb.b*(1-w-b)+255*w,a};
+            }
+            const L=unit(raw[0],p[0],1),x=unit(raw[1],p[1],.4),y=unit(raw[2],p[2],.4);
+            return lchToRgb(kind==='oklch'?{L,C:Math.max(0,x),H:angle(raw[2],p[2]),a}:{L,C:Math.hypot(x,y),H:Math.atan2(y,x)/rad,a});
+        }
+        return parseNamedColor(low);
+    }
+    const namedCache=new Map();
+    let colorCanvas=null;
+    function parseNamedColor(name){
+        if(!/^[a-z]+$/.test(name)||/^(?:inherit|initial|unset|revert|currentcolor|transparent|canvas|canvastext|linktext|visitedtext|activetext|buttonface|buttontext|buttonborder|field|fieldtext|highlight|highlighttext|selecteditem|selecteditemtext|mark|marktext|graytext|accentcolor|accentcolortext)$/i.test(name))return null;
+        if(namedCache.has(name))return namedCache.get(name);
+        let result=null;
+        if(typeof CSS!=='undefined'&&CSS.supports('color',name)&&typeof document!=='undefined'){
+            try{
+                colorCanvas||=document.createElement('canvas').getContext('2d');
+                if(colorCanvas){colorCanvas.fillStyle='#010203';colorCanvas.fillStyle=name;
+                    const v=colorCanvas.fillStyle;if(v.startsWith('#')&&v!=='#010203')result=parseColor(v);
+                }
+            }catch{}
+        }
+        if(namedCache.size>=512)namedCache.clear();
+        namedCache.set(name,result);
+        return result;
     }
 
     function rgbToHsl(r, g, b) {
@@ -240,82 +253,125 @@
     }
 
     const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-    const fmtObj = o =>
-        `hsla(${o.h.toFixed(1)}, ${o.s.toFixed(1)}%, ${o.l.toFixed(1)}%, ${(+o.a).toFixed(3)})`;
-
-    // ====== преобразование цвета по роли ======
-    // ctx.src — какая тема сейчас (dark/light), ctx.target — какой хотим видеть.
-    // Для light→dark используется «зеркало»: считаем как для dark→light и отражаем яркость.
-    function convertHsl(role, c) {
-        const S = ctx.S, T = TUNE;
-        const base = rgbToHsl(c.r, c.g, c.b);
-        let { h, s, l } = base;
-        let a = c.a;
-        if (a === 0) return { h, s, l, a };
-
-        if (ctx.target !== ctx.src && role !== 'other') {
-            const lx = ctx.src === 'dark' ? base.l : 100 - base.l;
-            const inv = 100 - lx;
-            let nl = lx, ns = s;
-            switch (role) {
-                case 'bg':
-                    ns = Math.min(s * T.bgSatMul, T.bgSatMax);
-                    nl = T.bgLightMin + (inv / 100) * T.bgLightRange; break;
-                case 'text':
-                    ns = Math.min(s, T.textSatMax);
-                    nl = T.textLightMin + inv * T.textLightMul; break;
-                case 'em':
-                    ns = Math.min(s, T.textSatMax);
-                    nl = T.emLightMin + inv * T.emLightMul; break;
-                case 'accent':
-                    ns = Math.min(lx > 75 ? s * 0.6 : s, T.accentSatMax);
-                    nl = clamp(lx - T.accentShift, T.accentLightMin, T.accentLightMax); break;
-                case 'border':
-                    ns = s * T.borderSatMul;
-                    nl = clamp(inv, T.borderLightMin, T.borderLightMax); break;
-            }
-            if (role === 'shadow') {
-                a *= ctx.target === 'light' ? T.shadowAlphaMul : 1;
-            } else {
-                if (ctx.target === 'dark') {
-                    nl = 100 - nl;
-                    if (role === 'bg') nl += T.darkBgBoost;
-                }
-                l = nl; s = ns;
-            }
-        }
-
-        if (role === 'bg') l = clamp(l + S.bgShift, 1, 99);
-
-        if (role !== 'shadow') {
-            if (s > 2) h = (h + S.hue + 360) % 360;
-            if (S.tk > 0) {
-                // тинт: уводим оттенок к выбранному цвету (по кратчайшей дуге),
-                // а нейтральным цветам добавляем насыщенность
-                const tintCap = { bg: 55, text: 20, em: 45, accent: T.accentSatMax, border: 35 }[role] ?? 75;
-                const sMax = { bg: T.bgSatMax, text: 40, em: 40, accent: T.accentSatMax, border: 60 }[role] ?? 100;
-                const st = Math.min(S.ts, tintCap);
-                if (s <= 2) h = S.th;
-                else h += Math.min(1, S.tk / 0.35) * (((S.th - h + 540) % 360) - 180); // от ~35% оттенок полностью цвета тинта
-                h = (h + 360) % 360;
-                s = s * (1 - S.tk) + Math.max(Math.min(s, sMax), st) * S.tk;
-            }
-            if (S.hasAccent && (role === 'accent' || role === 'em' || role === 'border')) {
-                h = S.ah;
-                s = role === 'accent' ? Math.min(S.as, T.accentSatMax)
-                    : role === 'em' ? Math.min(S.as, T.textSatMax)
-                        : S.as * T.borderSatMul;
-            }
-            s = clamp(s * S.sat / 100, 0, 100);
-        }
-        return { h, s, l, a };
+    // OKLab D65 matrices, Björn Ottosson. Gamut mapping preserves hue and L.
+    const rad=Math.PI/180, hue360=h=>((h%360)+360)%360;
+    const srgbLinear=v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;};
+    const linearSrgb=v=>255*(v<=.0031308?12.92*v:1.055*v**(1/2.4)-.055);
+    function rgbToLch(c){
+        const r=srgbLinear(c.r),g=srgbLinear(c.g),b=srgbLinear(c.b);
+        const l=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*b);
+        const m=Math.cbrt(.2119034982*r+.6806995451*g+.1073969566*b);
+        const n=Math.cbrt(.0883024619*r+.2817188376*g+.6299787005*b);
+        const L=.2104542553*l+.7936177850*m-.0040720468*n;
+        const A=1.9779984951*l-2.4285922050*m+.4505937099*n;
+        const B=.0259040371*l+.7827717662*m-.8086757660*n;
+        return {L,C:Math.hypot(A,B),H:hue360(Math.atan2(B,A)/rad),a:c.a??1};
     }
-
-    const convert = (role, c) => fmtObj(convertHsl(role, c));
+    function lchLinear(o){
+        const A=o.C*Math.cos(o.H*rad),B=o.C*Math.sin(o.H*rad);
+        const l=(o.L+.3963377774*A+.2158037573*B)**3;
+        const m=(o.L-.1055613458*A-.0638541728*B)**3;
+        const n=(o.L-.0894841775*A-1.2914855480*B)**3;
+        return [4.0767416621*l-3.3077115913*m+.2309699292*n,
+            -1.2684380046*l+2.6097574011*m-.3413193965*n,
+            -.0041960863*l-.7034186147*m+1.7076147010*n];
+    }
+    const inGamut=rgb=>rgb.every(v=>v>=-1e-7&&v<=1+1e-7);
+    function gamutMap(o){
+        const x={L:clamp(o.L,0,1),C:clamp(o.C,0,.5),H:hue360(o.H),a:clamp(o.a??1,0,1)};
+        if(inGamut(lchLinear(x)))return x;
+        let lo=0,hi=x.C;
+        for(let i=0;i<16;i++){const mid=(lo+hi)/2;if(inGamut(lchLinear({...x,C:mid})))lo=mid;else hi=mid;}
+        return {...x,C:lo};
+    }
+    function lchToRgb(o){
+        const x=gamutMap(o),[r,g,b]=lchLinear(x).map(v=>clamp(linearSrgb(clamp(v,0,1)),0,255));
+        return {r,g,b,a:x.a};
+    }
+    const roundRgb=c=>({r:Math.round(c.r),g:Math.round(c.g),b:Math.round(c.b),a:c.a});
+    const fmtRgb=c=>`rgba(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)}, ${Number(c.a.toFixed(5))})`;
+    const fmtObj=o=>fmtRgb(lchToRgb(o));
+    const luminance=c=>.2126*srgbLinear(c.r)+.7152*srgbLinear(c.g)+.0722*srgbLinear(c.b);
+    function composite(f,b){
+        const a=f.a??1,ba=b.a??1,outA=a+ba*(1-a);
+        if(!outA)return {r:0,g:0,b:0,a:0};
+        return {r:(f.r*a+b.r*ba*(1-a))/outA,g:(f.g*a+b.g*ba*(1-a))/outA,b:(f.b*a+b.b*ba*(1-a))/outA,a:outA};
+    }
+    function contrast(f,b){
+        const a=luminance(composite(f,b)),z=luminance(b);
+        return (Math.max(a,z)+.05)/(Math.min(a,z)+.05);
+    }
+    function ensureContrast(o,backgrounds,min){
+        if(!backgrounds?.length||o.a===0)return o;
+        const score=x=>Math.min(...backgrounds.map(b=>contrast(roundRgb(lchToRgb(x)),b)));
+        const start=gamutMap(o);
+        if(score(start)>=min)return start;
+        let best=start,bestScore=score(start),winner=null,distance=Infinity;
+        for(const end of [0,1]){
+            let prev=start.L;
+            for(let i=1;i<=32;i++){
+                const L=start.L+(end-start.L)*i/32,x=gamutMap({...o,L}),q=score(x);
+                if(q>bestScore){best=x;bestScore=q;}
+                if(q>=min){
+                    let fail=prev,pass=L;
+                    for(let j=0;j<12;j++){const mid=(fail+pass)/2;if(score(gamutMap({...o,L:mid}))>=min)pass=mid;else fail=mid;}
+                    const d=Math.abs(pass-start.L);
+                    if(d<distance){distance=d;winner=gamutMap({...o,L:pass});}
+                    break;
+                }
+                prev=L;
+            }
+        }
+        // Mixed/transparent backgrounds may make the requested ratio impossible.
+        return winner||best;
+    }
+    function transformColor(role,c){
+        const S=ctx.S,T=TUNE,base=rgbToLch(c);
+        let {L,C,H,a}=base;
+        if(a===0)return base;
+        const flip=ctx.src!==ctx.target,light=ctx.target==='light';
+        const semantic=role.startsWith('semantic-'),kind=semantic?role.slice(9):role;
+        if(flip){
+            switch(kind){
+                case 'bg':L=light?T.lightBgTop-T.lightBgSpan*L:T.darkBgFloor+T.darkBgSpan*(1-L);C*=light?.65:.85;break;
+                case 'text':L=clamp(1-L,light?.17:.45,light?.62:.96);break;
+                case 'em':L=clamp(1-L,light?.24:.48,light?.65:.91);break;
+                case 'accent':L=clamp(1-L,light?.34:.55,light?.67:.88);break;
+                case 'border':L=light?.86-.42*L:.20+.55*(1-L);C*=.75;break;
+                case 'shadow':if(light)a*=T.shadowAlphaMul;break;
+            }
+        }
+        if(kind==='bg')L=clamp(L+S.bgShift*.007,.025,.995);
+        if(kind!=='shadow'&&!semantic){
+            const k=S.tk;
+            if(k>0){
+                const delta=((S.th-H+540)%360)-180;
+                H=C<.008?S.th:hue360(H+delta*k*T.tintHueMax);
+                const cap={bg:.065,text:.035,em:.09,accent:.20,border:.09,other:.18}[kind]??.12;
+                C=C*(1-k*.42)+Math.min(S.tc,cap)*k*.68;
+            }
+            C*=S.sat/100;
+        }
+        return gamutMap({L,C,H,a});
+    }
+    const conversionCache=new Map();
+    function convertLch(role,c,backgrounds=[]){
+        const o=transformColor(role,c),kind=role.replace(/^semantic-/,'');
+        const min=['text','em','accent'].includes(kind)?TUNE.textContrast:kind==='border'?TUNE.borderContrast:0;
+        return min&&backgrounds.length?ensureContrast(o,backgrounds,min):o;
+    }
+    function convert(role,c,backgrounds=[]){
+        const key=JSON.stringify([role,c,backgrounds]);
+        if(conversionCache.has(key))return conversionCache.get(key);
+        const result=fmtObj(convertLch(role,c,backgrounds));
+        if(conversionCache.size>=4096)conversionCache.clear();
+        conversionCache.set(key,result);
+        return result;
+    }
 
     // ====== цвета внутри Custom CSS / чата ======
     // Protect CSS strings, URLs and complete identifiers (including custom property names).
-    const COLOR_RE = /url\((?:\\.|[^()"']|"[^"\\]*(?:\\.[^"\\]*)*"|'[^'\\]*(?:\\.[^'\\]*)*')*\)|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|#[0-9a-fA-F]{8}(?![\w-])|#[0-9a-fA-F]{6}(?![\w-])|#[0-9a-fA-F]{3,4}(?![\w-])|(?:rgba?|hsla?)\([^()]*\)|[-_a-zA-Z][\w-]*/gi;
+    const COLOR_RE = /url\((?:\\.|[^()"']|"[^"\\]*(?:\\.[^"\\]*)*"|'[^'\\]*(?:\\.[^'\\]*)*')*\)|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|#[0-9a-fA-F]{8}(?![\w-])|#[0-9a-fA-F]{6}(?![\w-])|#[0-9a-fA-F]{3,4}(?![\w-])|(?:rgba?|hsla?|oklch|oklab|hwb)\([^()]*\)|[-_a-zA-Z][\w-]*/gi;
     const TEXT_PROPS = /^(color|caret-color|accent-color|fill|stroke|-webkit-text-fill-color|-webkit-text-stroke-color|text-decoration-color|column-rule-color)$/;
     const LONGHANDS = {
         background: ['background-color','background-image'],
@@ -339,38 +395,47 @@
         return [...props].map(p => [p, st.getPropertyValue(p)]).filter(([,v]) => v);
     }
 
-    // какую роль играет цвет — зависит от свойства и от его яркости
-    // (яркость нормализуется так, будто исходная тема тёмная)
-    function roleFor(prop, hsl) {
-        const l = ctx.src === 'dark' ? hsl.l : 100 - hsl.l;
-        const s = hsl.s;
-        let role = null;
-        if (prop.startsWith('--')) {          // собственные переменные темы
-            if (l < 35) role = 'bg';
-            else if (l >= 60) role = s <= 35 ? 'text' : 'accent';
-        } else if (/shadow/.test(prop)) {
-            role = 'shadow';
-        } else if (TEXT_PROPS.test(prop)) {
-            if (l >= 60) role = s <= 35 ? 'text' : 'accent';
-        } else if (/border|outline/.test(prop)) {
-            if (l < 45) role = 'border';
-        } else if (/background/.test(prop)) {
-            if (l < 40) role = 'bg';
-        }
-        if (!role && hasRecolor(ctx.S)) return 'other'; // остальные цвета: только тинт / насыщенность
+    // Role-aware mapping; protect recognizable status hues.
+    const semanticName=/(?:^|[-_\s.#])(?:error|danger|warning|success|valid|invalid|alert|positive|negative)(?=$|[-_\s.#:[\]])/i;
+    function roleFor(prop,c,selector=''){
+        const p=prop.toLowerCase(),o=rgbToLch(c);let role=null;
+        if(p.startsWith('--')){
+            for(const [kind,names] of Object.entries(VARS))if(names.some(n=>n.toLowerCase()===p)){role=kind;break;}
+            if(!role){
+                if(/shadow/.test(p))role='shadow';
+                else if(/border|outline|divider|stroke/.test(p))role='border';
+                else if(/(?:background|surface|panel|(?:^|[-_])bg(?:$|[-_]))/.test(p))role='bg';
+                else if(/italic|(?:^|[-_])em(?:$|[-_])/.test(p))role='em';
+                else if(/accent|quote|link|highlight/.test(p))role='accent';
+                else if(/text|foreground|(?:^|[-_])fg(?:$|[-_])/.test(p))role='text';
+                else if(semanticName.test(p))role='accent';
+                else if((ctx.src==='dark'?o.L:1-o.L)<.40)role='bg';
+                else if((ctx.src==='dark'?o.L:1-o.L)>.62)role=o.C<.06?'text':'accent';
+            }
+        }else if(/shadow|filter/.test(p))role='shadow';
+        else if(TEXT_PROPS.test(p))role=p==='fill'||p==='stroke'?'accent':o.C<.065?'text':'accent';
+        else if(/border|outline/.test(p))role='border';
+        else if(/background/.test(p))role='bg';
+        if(!role&&hasRecolor(ctx.S))role='other';
+        if(role&&(semanticName.test(p)||semanticName.test(selector))&&role!=='shadow')return 'semantic-'+role;
         return role;
+    }
+    function declarationBackground(st,selector=''){
+        const c=parseColor(st.getPropertyValue('background-color')),image=st.getPropertyValue('background-image');
+        if(!c||c.a<.999||(image&&image!=='none'))return [];
+        return [roundRgb(lchToRgb(transformColor(roleFor('background-color',c,selector)||'bg',c)))];
     }
 
     // возвращает новое значение или null, если менять нечего
-    function convertValue(prop, value) {
+    function convertValue(prop, value, selector='', backgrounds=[]) {
         if (!value || !(prop.startsWith('--') || TEXT_PROPS.test(prop) || /^(?:background(?:-color|-image)?|(?:border|outline)(?:-[a-z]+)*-color|border-image-source|box-shadow|text-shadow|filter|backdrop-filter)$/i.test(prop))) return null;
         let changed = false;
         const out = value.replace(COLOR_RE, m => {
             const c = parseColor(m);
             if (!c || c.a === 0) return m;
-            const role = roleFor(prop, rgbToHsl(c.r, c.g, c.b));
+            const role = roleFor(prop, c, selector);
             if (!role) return m;
-            const next = convert(role, c);
+            const next = convert(role, c, backgrounds);
             changed = true;
             return next;
         });
@@ -382,8 +447,9 @@
         if (typeof CSSStyleRule !== 'undefined' && rule instanceof CSSStyleRule) {
             let decl = '';
             const st = rule.style;
+            const bg=declarationBackground(st,rule.selectorText);
             for (const [prop, value] of declarations(st)) {
-                const out = convertValue(prop, value);
+                const out = convertValue(prop, value, rule.selectorText, bg);
                 if (out) decl += `${prop}:${out} !important;`;
             }
             return decl ? `${rule.selectorText}{${decl}}` : '';
@@ -497,8 +563,10 @@
         const st = document.createElement('span').style;
         st.cssText = original || '';
         let patches = 0;
+        const selector=String(el.id||'')+' '+(typeof el.className==='string'?el.className:'');
+        const bg=declarationBackground(st,selector);
         for (const [prop, value] of declarations(st)) {
-            const out = convertValue(prop, value);
+            const out = convertValue(prop, value, selector, bg);
             if (out) { st.setProperty(prop, out, 'important'); patches++; }
         }
         const applied = patches ? st.cssText : original;
@@ -625,8 +693,8 @@
     function pageBgCss(tint) {
         const layers = ['#bg1', '#bg_custom'].map(s => document.querySelector(s)).filter(Boolean);
         if (layers.some(realImage)) return ''; // настоящая картинка фона — не трогаем
-        const t = convertHsl('bg', { ...tint, a: 1 });
-        t.l = clamp(t.l + (ctx.target === 'light' ? TUNE.pageDeltaLight : TUNE.pageDeltaDark), 2, 98);
+        const t = transformColor('bg', { ...tint, a: 1 });
+        t.L = clamp(t.L + (ctx.target === 'light' ? TUNE.pageDeltaLight : TUNE.pageDeltaDark), .02, .98);
         const color = fmtObj(t);
 
         let css = '';
@@ -635,9 +703,9 @@
             if (!el) continue;
             const col = parseColor(getComputedStyle(el).backgroundColor);
             if (!col || col.a < 0.5) continue;
-            const l = rgbToHsl(col.r, col.g, col.b).l;
-            const lx = ctx.src === 'dark' ? l : 100 - l;
-            if (lx > 30) continue;
+            const l=rgbToLch(col).L;
+            const lx=ctx.src==='dark'?l:1-l;
+            if(lx>.40)continue;
             css += `${sel}{background-color:${color} !important;}\n`;
         }
         return css;
@@ -678,25 +746,27 @@
     }
 
     function derive() {
-        const hex = { r: 217, g: 79, b: 138, a: 1 };
-        const ahsl = rgbToHsl(hex.r, hex.g, hex.b);
         const tx = parseColor(settings.tint) || { r: 142, g: 194, b: 242, a: 1 };
-        const thsl = rgbToHsl(tx.r, tx.g, tx.b);
+        const tint=rgbToLch(tx);
         return {
             hue: 0,
             sat: +settings.sat || 0,
             bgShift: +settings.bgShift || 0,
             hasAccent: false,
-            ah: ahsl.h,
-            as: ahsl.s,
             tk: settings.tintOn ? clamp((+settings.tintAmt || 0) / 100, 0, 1) : 0,
-            th: thsl.h,
-            ts: thsl.s,
+            th: tint.H,
+            tc: tint.C,
         };
     }
 
     // ====== предпросмотр «до / после» ======
-    function buildPreview(cs) {
+    function themeBackgrounds(cs,tint){
+        const page=transformColor('bg',{...tint,a:1});
+        if(ctx.src!==ctx.target)page.L=clamp(page.L+(ctx.target==='light'?TUNE.pageDeltaLight:TUNE.pageDeltaDark),.02,.98);
+        const base=roundRgb(lchToRgb(page));
+        return VARS.bg.map(name=>parseColor(cs.getPropertyValue(name))).filter(Boolean).map(c=>roundRgb(composite(lchToRgb(transformColor('bg',c)),base)));
+    }
+    function buildPreview(cs,backgrounds) {
         const items = {
             bg: ['--SmartThemeBlurTintColor', 'bg'],
             user: ['--SmartThemeUserMesBlurTintColor', 'bg'],
@@ -710,9 +780,8 @@
         for (const [k, [name, role]] of Object.entries(items)) {
             const c = parseColor(cs.getPropertyValue(name)) || bgc || { r: 128, g: 128, b: 128, a: 1 };
             before[k] = `rgb(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)})`;
-            const o = convertHsl(role, c);
-            o.a = 1;
-            after[k] = fmtObj(o);
+            const o=convertLch(role,c,backgrounds);
+            after[k]=fmtObj({...o,a:1});
         }
         return { before, after };
     }
@@ -735,7 +804,7 @@
 
         const tint = parseColor(cs.getPropertyValue('--SmartThemeBlurTintColor'));
         if (!tint) { removeAll(); updateUi(); return; }
-        const baseLight = rgbToHsl(tint.r, tint.g, tint.b).l > 55;
+        const baseLight=rgbToLch(tint).L>.64;
 
         lastBaseLight = baseLight;
         if (enabled && !settings.mode && settings.auto === 'off' && settings.invert) {
@@ -749,8 +818,10 @@
         const src = baseLight ? 'light' : 'dark';
         const pp = p || { src, target: src === 'dark' ? 'light' : 'dark' };
         ctx = { src: pp.src, target: pp.target, S: derive() };
-        const S = ctx.S;
-        previewData = buildPreview(cs);
+        const S=ctx.S;
+        conversionCache.clear();
+        const backgrounds=themeBackgrounds(cs,tint);
+        previewData=buildPreview(cs,backgrounds);
         if (!p) { removeAll(); updateUi(); return; }
 
         // 1) переменные --SmartTheme*
@@ -759,13 +830,13 @@
             for (const name of names) {
                 const c = parseColor(cs.getPropertyValue(name));
                 if (!c) continue;
-                css += `${name}:${convert(role, c)} !important;`;
+                css += `${name}:${convert(role,c,backgrounds)} !important;`;
             }
         }
         css += '}\n';
 
         // 2) Custom CSS: reuse the last conversion if source and palette are unchanged.
-        const key = JSON.stringify([ctx.src, ctx.target, S, TUNE]);
+        const key=JSON.stringify([ctx.src,ctx.target,S,TUNE,backgrounds]);
         const custom = document.getElementById('custom-style');
         const source = custom?.textContent;
         if (custom && custom.sheet) {
@@ -1235,5 +1306,5 @@
     }, 500);
 
     // для отладки из консоли браузера
-    window.themeFlip = { refresh, TUNE, get settings() { return settings; }, importText, loadPresets, chatStats: () => ({ colored: colored.size, queued: pendingNodes.size }) };
+    window.themeFlip = { refresh, TUNE, colorMath:{rgbToLch,lchToRgb,contrast,gamutMap}, get settings() { return settings; }, importText, loadPresets, chatStats: () => ({ colored: colored.size, queued: pendingNodes.size }) };
 })();
