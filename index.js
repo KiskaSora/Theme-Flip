@@ -1,5 +1,5 @@
 /*
- * Theme Flip v1.0.0
+ * Theme Flip v1.1.0
  * Кнопка в меню волшебной палочки + панель в настройках расширений.
  *
  *  • тёмная ⇄ светлая с сохранением оттенка (в обе стороны)
@@ -19,7 +19,7 @@
     const LS_ENABLED = 'themeFlip_light';
     const LS_SETTINGS = 'themeFlip_settings';
     const LS_PRESETS = 'themeFlip_presets';
-    const MAX_PRESETS = 30;
+    const MAX_PRESETS = 100;
 
     // ====== тексты интерфейса: русский / English (язык берётся из настроек Таверны) ======
     const I18N = {
@@ -37,6 +37,7 @@
             myTheme: 'Моя тема', badFile: 'Не получилось прочитать файл',
             noPresets: 'В файле нет подходящих пресетов',
             imported: n => `Импортировано пресетов: ${n}`,
+            prSearch:'Поиск образов',prAll:'Все',prFav:'Избранное',prNoMatch:'Ничего не найдено',prRename:'Переименовать',prCopy:'Дублировать',prCopySuffix:'копия',prUpdate:'Обновить текущим видом',prFavorite:'В избранное / из избранного',prBind:'Привязать к текущей теме',prUnbind:'Отвязать от темы',prThemeMissing:'Не удалось определить название темы',prThemeMismatch:n=>`Этот образ привязан к теме «${n}». Применить к текущей теме?`,prDelete:n=>`Удалить образ «${n}»?`,prReplace:n=>`Заменить образ «${n}» текущими настройками?`,prExists:'Образ с таким названием уже есть',prStorageError:'Не удалось сохранить данные в браузере',prExportOne:'Экспорт образа',prExportAll:'Вся коллекция',prExportCurrent:'Текущий образ',prBackup:'Резервная копия',prRestoreConfirm:'Восстановить настройки и добавить образы из резервной копии? Текущие образы не будут заменены.',prImportReport:(a,d,k)=>`Добавлено: ${a} · Дубликаты: ${d} · Пропущено: ${k}`,prExportTitle:'Экспорт и резервное копирование',prCss:'CSS-слой',prFullCss:'CSS с исходной темой',prCssHint:'CSS-слой применяй после исходной темы. Полный CSS включает её Custom CSS и известные цветовые переменные. Содержимое чата не экспортируется.',prCssConfirm:'Полный CSS включает исходный Custom CSS, в том числе ссылки на ресурсы. Проверь файл перед публикацией.',prCssEmpty:'Нет активного преобразования для экспорта',prImportBackup:'Настройки восстановлены',prMore:'Действия',prBindLabel:'Привязать при сохранении',
             tabStudio:'Студия',tabPalettes:'Палитры',tabSettings:'Настройки',atelierStatus:'Исходная тема',atelierActive:'Обработка включена',
             atelierAuto:'Авто',atelierPreview:'Сравнение',atelierTune:'Тонкая настройка',atelierSave:'Сохранить текущий образ',
             atelierSaved:'Пресет сохранён',atelierEmpty:'Здесь появятся твои сохранённые образы',atelierReset:'Сбросить оформление',
@@ -67,6 +68,7 @@
             myTheme: 'My theme', badFile: 'Could not read the file',
             noPresets: 'No valid presets in the file',
             imported: n => `Imported presets: ${n}`,
+            prSearch:'Search looks',prAll:'All',prFav:'Favorites',prNoMatch:'No matching looks',prRename:'Rename',prCopy:'Duplicate',prCopySuffix:'copy',prUpdate:'Update from current look',prFavorite:'Toggle favorite',prBind:'Bind to current theme',prUnbind:'Unbind theme',prThemeMissing:'Could not identify the theme name',prThemeMismatch:n=>`This look is bound to “${n}”. Apply to the current theme?`,prDelete:n=>`Delete “${n}”?`,prReplace:n=>`Replace “${n}” with the current settings?`,prExists:'A look with this name already exists',prStorageError:'Could not save browser data',prExportOne:'Export look',prExportAll:'Entire collection',prExportCurrent:'Current look',prBackup:'Backup',prRestoreConfirm:'Restore settings and add looks from the backup? Existing looks will not be overwritten.',prImportReport:(a,d,k)=>`Added: ${a} · Duplicates: ${d} · Skipped: ${k}`,prExportTitle:'Export & backup',prCss:'CSS overlay',prFullCss:'CSS with source theme',prCssHint:'Place the overlay after the source theme. Full CSS includes source Custom CSS and known color variables. Chat content is not exported.',prCssConfirm:'Full CSS includes source Custom CSS, including resource URLs. Review the file before sharing.',prCssEmpty:'No active transformation to export',prImportBackup:'Settings restored',prMore:'Actions',prBindLabel:'Bind when saving',
             tabStudio:'Studio',tabPalettes:'Palettes',tabSettings:'Settings',atelierStatus:'Original theme',atelierActive:'Processing active',
             atelierAuto:'Auto',atelierPreview:'Comparison',atelierTune:'Fine tuning',atelierSave:'Save current look',
             atelierSaved:'Preset saved',atelierEmpty:'Your saved looks will appear here',atelierReset:'Reset appearance',
@@ -181,27 +183,27 @@
     let chatPrimed = false;               // чат уже просканирован целиком
     let mq = null;
 
-    function loadSettings() {
-        try {
-            const p = JSON.parse(localStorage.getItem(LS_SETTINGS) || '{}') || {};
-            return {
-                adv:sanitizeAdvanced(p.adv),
-                mode: ['light','dark'].includes(p.mode) ? p.mode : null,
-                chat: typeof p.chat === 'boolean' ? p.chat : DEFAULTS.chat,
-                invert: typeof p.invert === 'boolean' ? p.invert : DEFAULTS.invert,
-                tintOn: typeof p.tintOn === 'boolean' ? p.tintOn : DEFAULTS.tintOn,
-                tint: typeof p.tint === 'string' && /^#[0-9a-f]{6}$/i.test(p.tint) ? p.tint.toLowerCase() : DEFAULTS.tint,
-                sat: bounded(p.sat, DEFAULTS.sat, 30, 160),
-                bgShift: bounded(p.bgShift, DEFAULTS.bgShift, -10, 6),
-                tintAmt: bounded(p.tintAmt, DEFAULTS.tintAmt, 0, 100),
-                auto: ['off','system','time'].includes(p.auto) ? p.auto : DEFAULTS.auto,
-                from: validTime(p.from) ? p.from : DEFAULTS.from,
-                to: validTime(p.to) ? p.to : DEFAULTS.to,
-            };
-        } catch { return freshSettings(); }
+    function sanitizeSettings(value){
+        const p=value&&typeof value==='object'&&!Array.isArray(value)?value:{};
+        return {
+            adv:sanitizeAdvanced(p.adv),
+            mode:['light','dark'].includes(p.mode)?p.mode:null,
+            chat:typeof p.chat==='boolean'?p.chat:DEFAULTS.chat,
+            invert:typeof p.invert==='boolean'?p.invert:DEFAULTS.invert,
+            tintOn:typeof p.tintOn==='boolean'?p.tintOn:DEFAULTS.tintOn,
+            tint:typeof p.tint==='string'&&/^#[0-9a-f]{6}$/i.test(p.tint)?p.tint.toLowerCase():DEFAULTS.tint,
+            sat:bounded(p.sat,DEFAULTS.sat,30,160),bgShift:bounded(p.bgShift,DEFAULTS.bgShift,-10,6),
+            tintAmt:bounded(p.tintAmt,DEFAULTS.tintAmt,0,100),
+            auto:['off','system','time'].includes(p.auto)?p.auto:DEFAULTS.auto,
+            from:validTime(p.from)?p.from:DEFAULTS.from,to:validTime(p.to)?p.to:DEFAULTS.to,
+        };
     }
-    function saveSettings() {
-        try { localStorage.setItem(LS_SETTINGS, JSON.stringify(settings)); } catch { /* ignore */ }
+    function loadSettings(){
+        try{return sanitizeSettings(JSON.parse(localStorage.getItem(LS_SETTINGS)||'{}'));}
+        catch{return freshSettings();}
+    }
+    function saveSettings(){
+        try{localStorage.setItem(LS_SETTINGS,JSON.stringify(settings));return true;}catch{return false;}
     }
     function saveEnabled() {
         try { localStorage.setItem(LS_ENABLED, enabled ? '1' : '0'); } catch { /* ignore */ }
@@ -900,12 +902,13 @@
     }
 
     // ====== применение ======
-    let customCache = null;
+    let customCache = null, lastSourceVars='';
     function doApply(o = {}) {
         // сначала убираем свой слой, чтобы прочитать оригинальные значения темы
         document.getElementById(STYLE_ID)?.remove();
         const cs = getComputedStyle(document.documentElement);
 
+        lastSourceVars=Object.values(VARS).flat().map(name=>{const c=parseColor(cs.getPropertyValue(name));return c?name+':'+fmtRgb(c)+';':'';}).join('');
         const tint = parseColor(cs.getPropertyValue('--SmartThemeBlurTintColor'));
         if (!tint) { removeAll(); updateUi(); return; }
         const baseLight=rgbToLch(tint).L>.64;
@@ -1136,7 +1139,7 @@
         const sample=id=>`<div class="tf-pv" id="${id}"><span class="tf-pvl">${id.endsWith('before')?t('before'):t('after')}</span><div class="tf-b tf-bu">${t('sQuote')}</div><div class="tf-b tf-bb"><em>${t('sItalic')}</em>${t('sRest')}</div><div class="tf-pv-compose" aria-hidden="true"><span></span><i class="fa-solid fa-paper-plane"></i></div></div>`;
         const tabs=ATELIER_TABS.map((key,i)=>`<button type="button" id="tf_tab_${key}" role="tab" aria-controls="tf_panel_${key}" aria-selected="${i===0}" tabindex="${i===0?0:-1}" data-tab="${key}" class="tf-tab${i===0?' tf-on':''}"><i class="fa-solid ${['fa-sliders','fa-palette','fa-gear'][i]}" aria-hidden="true"></i><span>${t(['tabStudio','tabPalettes','tabSettings'][i])}</span></button>`).join('');
         return `<div class="tf-shell" id="tf_advanced">
-          <div class="tf-masthead"><div class="tf-brand-mark" aria-hidden="true"><i class="fa-solid fa-circle-half-stroke"></i></div><div class="tf-brand"><strong>Theme Flip</strong><span> A T E L I E R </span></div><span class="tf-version">1.0</span></div>
+          <div class="tf-masthead"><div class="tf-brand-mark" aria-hidden="true"><i class="fa-solid fa-circle-half-stroke"></i></div><div class="tf-brand"><strong>Theme Flip</strong><span> A T E L I E R </span></div><span class="tf-version">1.1</span></div>
           <div class="tf-status" id="tf_status" role="status">${t('atelierStatus')}</div>
           <div class="tf-tabs" id="tf_tabs" role="tablist" aria-label="Theme Flip">${tabs}</div>
           <section class="tf-panel" id="tf_panel_studio" role="tabpanel" aria-labelledby="tf_tab_studio">
@@ -1150,13 +1153,14 @@
           <section class="tf-panel" id="tf_panel_palettes" role="tabpanel" aria-labelledby="tf_tab_palettes" hidden>
             <div class="tf-card"><div class="tf-h"><b>${t('palettes')}</b><button type="button" id="tf_palette_clear" class="tf-link">${t('clearPalette')}</button></div><div class="tf-palette-grid" id="tf_palettes">${palettes}</div><div class="tf-h tf-current"><span>${t('atelierCurrent')}</span><strong id="tf_palette_name"></strong></div>${range('strength','sat')}</div>
             <div class="tf-card"><div class="tf-h"><b>${t('atelierRoles')}</b></div><small>${t('atelierRoleHint')}</small><div class="tf-role-head"><span></span><span title="${t('roleColor')}"><i class="fa-solid fa-eye-dropper" aria-hidden="true"></i></span><span></span><span title="${t('lock')}"><i class="fa-solid fa-lock" aria-hidden="true"></i></span></div>${sections}</div>
-            <div class="tf-card"><div class="tf-h"><b>${t('atelierManage')}</b><output id="tf_pr_count"></output></div><div class="tf-save-line"><input type="text" id="tf_pr_name" class="text_pole" maxlength="30" placeholder="${t('name')}" aria-label="${t('name')}"><button type="button" id="tf_pr_save" class="tf-action tf-primary">${t('save')}</button></div><div class="tf-chips" id="tf_pr_list"></div><div class="tf-actions"><button type="button" id="tf_pr_export" class="tf-action"><i class="fa-solid fa-download" aria-hidden="true"></i> ${t('export')}</button><button type="button" id="tf_pr_import" class="tf-action"><i class="fa-solid fa-upload" aria-hidden="true"></i> ${t('import')}</button><input type="file" id="tf_pr_file" accept=".json,application/json" hidden></div></div>
+            <div class="tf-card"><div class="tf-h"><b>${t('atelierManage')}</b><output id="tf_pr_count"></output></div><div class="tf-save-line"><input type="text" id="tf_pr_name" class="text_pole" maxlength="30" placeholder="${t('name')}" aria-label="${t('name')}"><button type="button" id="tf_pr_save" class="tf-action tf-primary">${t('save')}</button></div><label class="tf-pr-bind"><input type="checkbox" id="tf_pr_bind"><span>${t('prBindLabel')}</span></label><div class="tf-pr-toolbar"><input type="search" id="tf_pr_search" class="text_pole" placeholder="${t('prSearch')}" aria-label="${t('prSearch')}"><button type="button" id="tf_pr_fav" class="tf-action" aria-pressed="false" title="${t('prFav')}"><i class="fa-solid fa-star" aria-hidden="true"></i><span>${t('prFav')}</span></button></div><div class="tf-chips" id="tf_pr_list"></div></div>
+            <details class="tf-card tf-fold"><summary>${t('prExportTitle')}</summary><div class="tf-actions tf-export-grid"><button type="button" id="tf_pr_export" class="tf-action">${t('prExportAll')} · JSON</button><button type="button" id="tf_pr_current" class="tf-action">${t('prExportCurrent')} · JSON</button><button type="button" id="tf_pr_backup" class="tf-action">${t('prBackup')} · JSON</button><button type="button" id="tf_pr_import" class="tf-action"><i class="fa-solid fa-upload" aria-hidden="true"></i> ${t('import')}</button><button type="button" id="tf_css_overlay" class="tf-action">${t('prCss')}</button><button type="button" id="tf_css_full" class="tf-action">${t('prFullCss')}</button><input type="file" id="tf_pr_file" accept=".json,application/json" hidden></div><small>${t('prCssHint')}</small></details>
           </section>
           <section class="tf-panel" id="tf_panel_settings" role="tabpanel" aria-labelledby="tf_tab_settings" hidden>
             <div class="tf-card"><div class="tf-h"><b>${t('atelierTiming')}</b></div><div class="tf-pills" id="tf_auto_pills"><button type="button" class="tf-pill" data-auto="off">${t('manual')}</button><button type="button" class="tf-pill" data-auto="system">${t('system')}</button><button type="button" class="tf-pill" data-auto="time">${t('time')}</button></div><div class="tf-time-row" id="tf_time_row" hidden><span>${t('lightFromTo')}</span><input type="time" id="tf_from" class="text_pole" aria-label="${t('lightFromTo')} 1"><input type="time" id="tf_to" class="text_pole" aria-label="${t('lightFromTo')} 2"></div></div>
             <div class="tf-card"><div class="tf-h"><b>${t('atelierScope')}</b></div><label class="tf-setting"><span>${t('invert')}</span><input type="checkbox" id="tf_invert"></label><label class="tf-setting"><span>${t('chat')}<small>${t('chatHint')}</small></span><input type="checkbox" id="tf_chat"></label><label class="tf-control"><b>${t('exclude')}</b><input id="tf_exclude" class="text_pole" type="text" maxlength="1600" placeholder="#my_panel, .my_widget"><small>${t('excludeHint')}</small></label></div>
             <div class="tf-card"><b>${t('atelierReset')}</b><small>${t('atelierResetHint')}</small><button type="button" id="tf_reset" class="tf-action"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> ${t('reset')}</button></div>
-            <div class="tf-footer">${t('atelierVersion')} · v1.0.0</div>
+            <div class="tf-footer">${t('atelierVersion')} · v1.1.0</div>
           </section>
         </div>`;
     }
@@ -1241,7 +1245,13 @@
 
         $('tf_pr_save').addEventListener('click', savePresetFromUi);
         $('tf_pr_name').addEventListener('keydown', e => { if (e.key === 'Enter') savePresetFromUi(); });
-        $('tf_pr_export').addEventListener('click', exportPresets);
+        $('tf_pr_export').addEventListener('click',()=>exportPresets());
+        $('tf_pr_current').addEventListener('click',()=>exportPresets([currentPreset(t('myTheme'))],'theme-flip-current'));
+        $('tf_pr_backup').addEventListener('click',exportBackup);
+        $('tf_css_overlay').addEventListener('click',()=>exportCss(false));
+        $('tf_css_full').addEventListener('click',()=>exportCss(true));
+        $('tf_pr_search').addEventListener('input',renderPresets);
+        $('tf_pr_fav').addEventListener('click',e=>{favoritesOnly=!favoritesOnly;e.currentTarget.setAttribute('aria-pressed',String(favoritesOnly));e.currentTarget.classList.toggle('tf-on',favoritesOnly);renderPresets();});
         $('tf_pr_import').addEventListener('click', () => $('tf_pr_file').click());
         $('tf_pr_file').addEventListener('change', async e => {
             const f = e.target.files && e.target.files[0];
@@ -1249,15 +1259,10 @@
             catch { notify('error', t('badFile')); }
             finally { e.target.value = ''; }
         });
-        $('tf_pr_list').addEventListener('click', e => {
-            const del = e.target.closest('[data-del]');
-            const chip = e.target.closest('.tf-chip');
-            if (!chip) return;
-            const list = loadPresets();
-            const i = +(del ? del.dataset.del : chip.dataset.i);
-            if (!list[i]) return;
-            if (del) { list.splice(i, 1); storePresets(list); renderPresets(); }
-            else applyPreset(list[i]);
+        $('tf_pr_list').addEventListener('click',e=>{
+            const action=e.target.closest('[data-action]'),chip=e.target.closest('.tf-chip');
+            if(!action||!chip)return;
+            handlePresetAction(+chip.dataset.i,action.dataset.action);
         });
 
         syncPanel();
@@ -1267,139 +1272,207 @@
     }
 
     // ====== пресеты: маленький «рецепт» перекраски (≈60 байт), а не копия темы ======
+    function cleanName(v,max=30){return typeof v==='string'?v.replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,max):'';}
     function sanitizePreset(p) {
-        if (!p || typeof p !== 'object' || Array.isArray(p) || typeof p.n !== 'string') return null;
-        const n = p.n.trim().slice(0, 30);
-        if (!n) return null;
+        if(!p||typeof p!=='object'||Array.isArray(p))return null;
+        const n=cleanName(p.n);if(!n)return null;
+        const x=sanitizeAdvanced(p.x),theme=cleanName(p.theme,120);
         return {
-            n,
-            m: p.m === 'l' || p.m === 'd' ? p.m : '',
-            t: typeof p.t === 'string' && /^#[0-9a-fA-F]{6}$/.test(p.t) ? p.t.toLowerCase() : '',
-            a: Math.round(bounded(p.a, 0, 0, 100)),
-            s: Math.round(bounded(p.s, 100, 30, 160)),
-            b: Math.round(bounded(p.b, 0, -10, 6)),
-            ...(advancedNonDefault(sanitizeAdvanced(p.x))?{x:sanitizeAdvanced(p.x)}:{}),
+            n,m:p.m==='l'||p.m==='d'?p.m:'',
+            t:typeof p.t==='string'&&/^#[0-9a-f]{6}$/i.test(p.t)?p.t.toLowerCase():'',
+            a:Math.round(bounded(p.a,0,0,100)),s:Math.round(bounded(p.s,100,30,160)),b:Math.round(bounded(p.b,0,-10,6)),
+            ...(advancedNonDefault(x)?{x}:{}),...(p.fav===true?{fav:true}:{}),...(theme?{theme}:{}),
+            ...(p.inv===false?{inv:false}:{}),
         };
     }
-
-    function loadPresets() {
-        try {
-            const a = JSON.parse(localStorage.getItem(LS_PRESETS) || '[]');
-            return (Array.isArray(a) ? a : []).map(sanitizePreset).filter(Boolean).slice(0, MAX_PRESETS);
-        } catch { return []; }
+    function loadPresets(){
+        try{const a=JSON.parse(localStorage.getItem(LS_PRESETS)||'[]');return (Array.isArray(a)?a:[]).map(sanitizePreset).filter(Boolean).slice(0,MAX_PRESETS);}
+        catch{return [];}
     }
-
-    function storePresets(list) {
-        try { localStorage.setItem(LS_PRESETS, JSON.stringify(list.slice(0, MAX_PRESETS))); } catch { /* ignore */ }
+    function storePresets(list){
+        try{localStorage.setItem(LS_PRESETS,JSON.stringify(list.slice(0,MAX_PRESETS)));return true;}
+        catch{notify('error',t('prStorageError'));return false;}
     }
-
-    function currentPreset(name) {
-        const base = lastBaseLight ? 'light' : 'dark';
-        const cur = plan(lastBaseLight)?.target || base;
-        return sanitizePreset({
-            n: name,
-            m: cur === 'light' ? 'l' : 'd',
-            t: settings.tintOn ? settings.tint : '',
-            a: settings.tintAmt,
-            s: settings.sat,
-            b: settings.bgShift,
-            x:settings.adv,
-        });
+    function currentThemeName(){
+        const el=document.getElementById('themes');
+        return cleanName(el?.value,120);
     }
-
-    // добавить / заменить по имени; возвращает false, если лимит
-    function mergePreset(list, p) {
-        const i = list.findIndex(x => x.n === p.n);
-        if (i >= 0) { list[i] = p; return true; }
-        if (list.length >= MAX_PRESETS) return false;
-        list.push(p);
-        return true;
+    function currentPreset(name){
+        const base=lastBaseLight?'light':'dark',cur=plan(lastBaseLight)?.target||base;
+        return sanitizePreset({n:name,m:cur==='light'?'l':'d',t:settings.tintOn?settings.tint:'',a:settings.tintAmt,s:settings.sat,b:settings.bgShift,x:settings.adv,inv:settings.invert});
     }
-
-    function notify(kind, msg) {
-        if (window.toastr && window.toastr[kind]) window.toastr[kind](msg, 'Theme Flip');
-    }
-
-    function savePresetFromUi() {
-        const list = loadPresets();
-        let name = ($('tf_pr_name').value || '').trim();
-        if (!name) {let i=1;while(list.some(p=>p.n===t('presetN')+i))i++;name=t('presetN')+i;}
-        if (!mergePreset(list, currentPreset(name))) {
-            notify('warning', t('maxPresets', MAX_PRESETS));
-            return;
+    const nameKey=n=>n.normalize('NFKC').toLowerCase();
+    const findName=(list,name)=>list.findIndex(x=>nameKey(x.n)===nameKey(name));
+    function uniqueName(list,base){
+        base=cleanName(base)||'Preset';
+        if(findName(list,base)<0)return base;
+        for(let i=2;i<=MAX_PRESETS+2;i++){
+            const suffix=' ('+i+')',n=base.slice(0,30-suffix.length)+suffix;
+            if(findName(list,n)<0)return n;
         }
-        storePresets(list);
-        $('tf_pr_name').value = '';
-        renderPresets();
-        notify('success',t('atelierSaved'));
+        return null;
     }
-
-    function applyPreset(p) {
-        const base = lastBaseLight ? 'light' : 'dark';
-        settings.tintOn = !!p.t;
-        if (p.t) settings.tint = p.t;
-        settings.tintAmt = p.a;
-        settings.sat = p.s;
-        settings.bgShift = p.b;
-        settings.adv=sanitizeAdvanced(p.x);
-        settings.invert = true;
-        if (p.m) { settings.mode = p.m === 'l' ? 'light' : 'dark'; enabled = settings.mode !== base; saveEnabled(); }
-        if (settings.auto !== 'off') { settings.auto = 'off'; setupAuto(); }
-        saveSettings();
-        syncPanel();
-        refresh({ animate: true });
+    function duplicateName(list,base,suffix){
+        const tail=' — '+suffix;return uniqueName(list,base.slice(0,30-tail.length)+tail);
     }
-
-    function renderPresets() {
-        const box = $('tf_pr_list');
-        if (!box) return;
-        const list = loadPresets();
-        box.textContent = '';
-        if(!list.length){const empty=document.createElement('small');empty.className='tf-empty';empty.textContent=t('atelierEmpty');box.appendChild(empty);}
-        list.forEach((p,i)=>{
+    function mergePreset(list,p){
+        const i=findName(list,p.n);
+        if(i>=0){list[i]=p;return true;}
+        if(list.length>=MAX_PRESETS)return false;
+        list.push(p);return true;
+    }
+    function presetRecipe(p){
+        const {n,fav,...recipe}=p;
+        return JSON.stringify(recipe);
+    }
+    function mergeImported(list,incoming){
+        let added=0,duplicates=0,skipped=0;
+        for(const raw of incoming){
+            const p=sanitizePreset(raw);
+            if(!p){skipped++;continue;}
+            const i=findName(list,p.n);
+            if(i>=0&&presetRecipe(list[i])===presetRecipe(p)){duplicates++;continue;}
+            if(list.length>=MAX_PRESETS){skipped++;continue;}
+            const n=uniqueName(list,p.n);if(!n){skipped++;continue;}
+            list.push({...p,n});added++;
+        }
+        return {added,duplicates,skipped};
+    }
+    function notify(kind,msg){if(window.toastr&&window.toastr[kind])window.toastr[kind](msg,'Theme Flip');}
+    function savePresetFromUi(){
+        const list=loadPresets();let name=cleanName($('tf_pr_name').value);
+        if(!name){let i=1;while(findName(list,t('presetN')+i)>=0)i++;name=t('presetN')+i;}
+        const i=findName(list,name),old=list[i],p=currentPreset(name);
+        if(i>=0&&!window.confirm(t('prReplace',old.n)))return;
+        if(i<0&&list.length>=MAX_PRESETS){notify('warning',t('maxPresets',MAX_PRESETS));return;}
+        if(old?.fav)p.fav=true;
+        if($('tf_pr_bind').checked){
+            const theme=currentThemeName();if(!theme){notify('warning',t('prThemeMissing'));return;}p.theme=theme;
+        }else if(old?.theme)p.theme=old.theme;
+        if(!mergePreset(list,p)||!storePresets(list))return;
+        $('tf_pr_name').value='';renderPresets();notify('success',t('atelierSaved'));
+    }
+    function applyPreset(p){
+        if(p.theme&&p.theme!==currentThemeName()&&!window.confirm(t('prThemeMismatch',p.theme)))return false;
+        const base=lastBaseLight?'light':'dark';
+        settings.tintOn=!!p.t;if(p.t)settings.tint=p.t;
+        settings.tintAmt=p.a;settings.sat=p.s;settings.bgShift=p.b;settings.adv=sanitizeAdvanced(p.x);
+        settings.invert=p.inv!==false;
+        settings.mode=p.m?p.m==='l'?'light':'dark':null;
+        enabled=!!(settings.mode&&settings.mode!==base);saveEnabled();
+        if(settings.auto!=='off'){settings.auto='off';setupAuto();}
+        saveSettings();syncPanel();refresh({animate:true});return true;
+    }
+    let favoritesOnly=false;
+    function filteredPresets(list,query='',onlyFav=false){
+        const q=nameKey(query.trim());
+        return list.map((p,i)=>({p,i})).filter(({p})=>(!onlyFav||p.fav)&&(!q||nameKey(p.n+' '+(p.theme||'')).includes(q))).sort((a,b)=>Number(!!b.p.fav)-Number(!!a.p.fav)||a.i-b.i);
+    }
+    function makeAction(action,label,icon){
+        const b=document.createElement('button');b.type='button';b.dataset.action=action;b.className='tf-pr-action';b.title=label;b.setAttribute('aria-label',label);
+        const i=document.createElement('i');i.className='fa-solid '+icon;i.setAttribute('aria-hidden','true');b.append(i);return b;
+    }
+    function renderPresets(){
+        const box=$('tf_pr_list');if(!box)return;
+        const list=loadPresets(),rows=filteredPresets(list,$('tf_pr_search')?.value||'',favoritesOnly);
+        box.textContent='';
+        if(!rows.length){const empty=document.createElement('small');empty.className='tf-empty';empty.textContent=t(list.length?'prNoMatch':'atelierEmpty');box.appendChild(empty);}
+        for(const {p,i} of rows){
             const chip=document.createElement('div');chip.className='tf-chip';chip.dataset.i=i;
-            const apply=document.createElement('button');apply.type='button';apply.className='tf-chip-apply';apply.title=t('atelierApply')+': '+p.n;
+            const main=document.createElement('div');main.className='tf-pr-main';
+            const apply=document.createElement('button');apply.type='button';apply.className='tf-chip-apply';apply.dataset.action='apply';apply.title=t('atelierApply')+': '+p.n;
             const dot=document.createElement('i');dot.className='tf-dot';
             const color=p.t||p.x?.colors?.accent||p.x?.colors?.bg;if(color)dot.style.background=color;
-            const name=document.createElement('span');name.textContent=p.n;
-            const mode=document.createElement('i');mode.className='fa-solid '+(p.m==='l'?'fa-sun':'fa-moon');mode.setAttribute('aria-hidden','true');
-            apply.append(dot,name,mode);
-            const del=document.createElement('button');del.type='button';del.className='tf-x';del.dataset.del=i;del.title=t('atelierDelete')+': '+p.n;del.setAttribute('aria-label',del.title);del.textContent='×';
-            chip.append(apply,del);box.appendChild(chip);
-        });
-        const cnt = $('tf_pr_count');
-        if (cnt) cnt.textContent = `${list.length}/${MAX_PRESETS}`;
-    }
-
-    function exportPresets() {
-        let list = loadPresets();
-        if (!list.length) list = [currentPreset(t('myTheme'))];
-        const blob = new Blob([JSON.stringify({ themeFlip: list.some(p=>p.x)?2:1, presets: list })], { type: 'application/json' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = 'theme-flip-presets.json';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    }
-
-    function importText(text) {
-        if (typeof text !== 'string' || text.length > 1024 * 1024) { notify('error', t('badFile')); return 0; }
-        let data;
-        try { data = JSON.parse(text); } catch { notify('error', t('badFile')); return 0; }
-        const incoming = Array.isArray(data) ? data : Array.isArray(data?.presets) ? data.presets : [data];
-        const list = loadPresets();
-        let added = 0;
-        for (const raw of incoming) {
-            const p = sanitizePreset(raw);
-            if (p && mergePreset(list, p)) added++;
+            const labels=document.createElement('span');labels.className='tf-pr-labels';const name=document.createElement('span');name.textContent=p.n;labels.append(name);
+            if(p.theme){const tag=document.createElement('small');tag.textContent=p.theme;labels.append(tag);}
+            const mode=document.createElement('i');mode.className='fa-solid '+(p.inv===false?'fa-palette':p.m==='l'?'fa-sun':'fa-moon');mode.setAttribute('aria-hidden','true');
+            apply.append(dot,labels,mode);
+            const star=makeAction('favorite',t('prFavorite'),'fa-star');star.classList.toggle('tf-on',!!p.fav);star.setAttribute('aria-pressed',String(!!p.fav));
+            const details=document.createElement('details');details.className='tf-pr-more';
+            const summary=document.createElement('summary');summary.title=t('prMore');summary.setAttribute('aria-label',t('prMore'));summary.textContent='⋯';details.append(summary);
+            const actions=document.createElement('div');actions.className='tf-pr-menu';
+            for(const [a,label,icon] of [['rename','prRename','fa-pen'],['update','prUpdate','fa-rotate'],['duplicate','prCopy','fa-copy'],['bind',p.theme?'prUnbind':'prBind','fa-link'],['export','prExportOne','fa-download'],['delete','atelierDelete','fa-trash']]){
+                const b=makeAction(a,t(label),icon);const span=document.createElement('span');span.textContent=t(label);b.append(span);actions.append(b);
+            }
+            details.append(actions);main.append(apply,star);chip.append(main,details);box.append(chip);
         }
-        if (!added) { notify('warning', t('noPresets')); return 0; }
-        storePresets(list);
-        renderPresets();
-        notify('success', t('imported', added));
-        return added;
+        const cnt=$('tf_pr_count');if(cnt)cnt.textContent=rows.length===list.length?list.length+'/'+MAX_PRESETS:rows.length+' / '+list.length;
+    }
+    function handlePresetAction(i,action){
+        const list=loadPresets(),p=list[i];if(!p)return;
+        if(action==='apply'){applyPreset(p);return;}
+        if(action==='export'){exportPresets([p],'theme-flip-'+safeFilename(p.n));return;}
+        if(action==='favorite'){if(p.fav)delete p.fav;else p.fav=true;}
+        else if(action==='rename'){
+            const n=cleanName(window.prompt(t('prRename'),p.n));if(!n||n===p.n)return;
+            const found=findName(list,n);if(found>=0&&found!==i){notify('warning',t('prExists'));return;}p.n=n;
+        }else if(action==='update'){
+            if(!window.confirm(t('prReplace',p.n)))return;
+            list[i]={...currentPreset(p.n),...(p.fav?{fav:true}:{}),...(p.theme?{theme:p.theme}:{})};
+        }else if(action==='duplicate'){
+            if(list.length>=MAX_PRESETS){notify('warning',t('maxPresets',MAX_PRESETS));return;}
+            const n=duplicateName(list,p.n,t('prCopySuffix'));if(!n)return;list.push({...p,n});
+        }else if(action==='bind'){
+            if(p.theme)delete p.theme;else{const name=currentThemeName();if(!name){notify('warning',t('prThemeMissing'));return;}p.theme=name;}
+        }else if(action==='delete'){
+            if(!window.confirm(t('prDelete',p.n)))return;list.splice(i,1);
+        }else return;
+        if(storePresets(list))renderPresets();
+    }
+    function safeFilename(s){return cleanName(s,80).replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_').replace(/[. ]+$/g,'')||'preset';}
+    function downloadText(content,name,type){
+        const blob=new Blob([content],{type}),a=document.createElement('a'),url=URL.createObjectURL(blob);
+        a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }
+    function presetPayload(list){
+        return {themeFlip:list.some(p=>p.fav||p.theme||p.inv===false)?3:list.some(p=>p.x)?2:1,presets:list};
+    }
+    function exportPresets(list=loadPresets(),filename='theme-flip-presets'){
+        if(!list.length)list=[currentPreset(t('myTheme'))];
+        downloadText(JSON.stringify(presetPayload(list),null,2),filename+'.json','application/json');
+    }
+    function backupPayload(){return {themeFlip:3,kind:'backup',settings:sanitizeSettings(settings),enabled:!!enabled,presets:loadPresets()};}
+    function exportBackup(){downloadText(JSON.stringify(backupPayload(),null,2),'theme-flip-backup.json','application/json');}
+    function cssSnapshot(source,overlay,vars,full){
+        const header='/* Theme Flip 1.1 — '+(full?'source Custom CSS + color layer':'color overlay')+'. Chat content excluded. */\n';
+        const clean=String(source||'').trim();
+        if(!full)return header+String(overlay||'').trim()+'\n';
+        // @import rules must stay at the start; append the base variables after the source.
+        // Put base vars before the final overlay so locked/native colors remain available.
+        return header+(clean?clean+'\n\n':'')+(vars?':where(:root){'+vars+'}\n\n':'')+String(overlay||'').trim()+'\n';
+    }
+    function exportCss(full){
+        if(full&&!window.confirm(t('prCssConfirm')))return;
+        clearTimeout(liveTimer);liveTimer=null;
+        doApply({force:true});
+        const layer=document.getElementById(STYLE_ID)?.textContent||'';
+        if(!full&&!layer.trim()){notify('warning',t('prCssEmpty'));return;}
+        const source=full?(document.getElementById('custom-style')?.textContent||''):'';
+        const vars=full?lastSourceVars:'';
+        downloadText(cssSnapshot(source,layer,vars,full),'theme-flip-'+(full?'theme':'overlay')+'.css','text/css;charset=utf-8');
+    }
+    function parseImport(text){
+        if(typeof text!=='string'||text.length>1024*1024)return null;
+        let data;try{data=JSON.parse(text);}catch{return null;}
+        if(!data||typeof data!=='object')return null;
+        if(data.themeFlip!==undefined&&![1,2,3].includes(data.themeFlip))return null;
+        if(data.kind==='backup'){
+            if(data.themeFlip!==3||!data.settings||typeof data.settings!=='object'||Array.isArray(data.settings)||!Array.isArray(data.presets))return null;
+            return {presets:data.presets,settings:sanitizeSettings(data.settings),enabled:data.enabled===true};
+        }
+        return {presets:Array.isArray(data)?data:Array.isArray(data.presets)?data.presets:[data]};
+    }
+    function importText(text){
+        const parsed=parseImport(text);if(!parsed){notify('error',t('badFile'));return 0;}
+        if(parsed.settings&&!window.confirm(t('prRestoreConfirm')))return 0;
+        const list=loadPresets(),r=mergeImported(list,parsed.presets);
+        if(r.added&&!storePresets(list))return 0;
+        if(parsed.settings){
+            settings=parsed.settings;enabled=parsed.enabled;
+            if(!saveSettings()){notify('error',t('prStorageError'));return r.added;}
+            saveEnabled();setupAuto();syncPanel();refresh({animate:true});notify('success',t('prImportBackup'));
+        }
+        renderPresets();notify(r.added||parsed.settings?'success':'warning',t('prImportReport',r.added,r.duplicates,r.skipped));return r.added;
     }
 
     // ====== авто-режим ======

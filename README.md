@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-1.0.0-9a8cff">
+  <img alt="version" src="https://img.shields.io/badge/version-1.1.0-9a8cff">
   <img alt="SillyTavern" src="https://img.shields.io/badge/SillyTavern-1.19%2B-7fd6c2">
   <img alt="storage" src="https://img.shields.io/badge/storage-browser%20only-ffd37a">
   <img alt="network" src="https://img.shields.io/badge/network-none-ff7aa8">
@@ -27,7 +27,7 @@ Pick a theme you love, press a button, and get a matching light version (or the 
 | 🎨 **Tint** | Six swatches or any custom color, plus a strength slider. Pulls *everything* toward that color, including colors that are "stuck" red or pink in the original theme. |
 | 🎚️ **Fine tuning** | Saturation and background brightness sliders with live preview. |
 | 👀 **Before / after preview** | A mini chat in the panel shows the original colors next to the result. The panel itself is painted in your *current* theme's colors. |
-| 💾 **Presets** | Save a recipe (up to 30), apply it in a click. A preset is about 65 bytes — it stores the settings, not a copy of the theme. |
+| 💾 **Presets** | Save a recipe (up to 100), apply it in a click. A preset is about 65 bytes — it stores the settings, not a copy of the theme. |
 | 📤 **Export / import** | Share presets as a tiny `.json` file. A preset works on any theme. |
 | ⏰ **Auto mode** | Follow the system light/dark setting, or switch by time of day. |
 | 🌊 **Smooth transition** | Themes cross-fade instead of flashing. |
@@ -97,7 +97,7 @@ A preset is a tiny recipe. This is what an exported file looks like:
 
 | Key | Meaning |
 |---|---|
-| `n` | name (up to 30 characters) |
+| `n` | name (up to 100 characters) |
 | `m` | `"l"` light, `"d"` dark |
 | `t` | tint color (`""` = no tint) |
 | `a` | tint strength, 0–100 |
@@ -160,3 +160,7 @@ Eight built-in palettes, inversion strength, cool/warm temperature, contrast (0 
 ### Atelier (1.0.0)
 
 The settings drawer is now a compact, responsive three-tab studio: **Studio** (live comparison and basic controls, with advanced sliders folded away), **Palettes** (eight palettes, grouped element editor, and saved looks), and **Settings** (automatic switching, processing scope, and reset). Tabs support keyboard navigation; the interface inherits theme colors and uses no additional network assets. The color engine and preset format are unchanged.
+
+### Preset library & export (1.1.0)
+
+Save up to 100 looks, search by name or bound theme, mark favorites, rename, duplicate, update from the current look, and bind/unbind a theme. Applying a bound look to another theme asks for confirmation rather than switching themes. Imports preserve existing presets and rename conflicting imports; identical names and recipes are skipped. JSON formats 1–3 are supported; backups contain only Theme Flip settings and presets, and restoring requires confirmation. Export one look, current look, collection, backup, CSS overlay, or source Custom CSS plus base color variables and the transformed layer. CSS is not a full ST theme JSON and cannot reproduce runtime/inline chat processing or external theme assets. Chat content is excluded. Review source CSS and URLs before sharing. All exports are local.
