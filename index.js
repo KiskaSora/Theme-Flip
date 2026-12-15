@@ -1,5 +1,5 @@
 /*
- * Theme Flip v1.1.0
+ * Theme Flip v1.2.0
  * Кнопка в меню волшебной палочки + панель в настройках расширений.
  *
  *  • тёмная ⇄ светлая с сохранением оттенка (в обе стороны)
@@ -453,11 +453,64 @@
     }
 
     // ====== цвета внутри Custom CSS / чата ======
-    // Protect CSS strings, URLs and complete identifiers (including custom property names).
-    const COLOR_RE = /url\((?:\\.|[^()"']|"[^"\\]*(?:\\.[^"\\]*)*"|'[^'\\]*(?:\\.[^'\\]*)*')*\)|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|#[0-9a-fA-F]{8}(?![\w-])|#[0-9a-fA-F]{6}(?![\w-])|#[0-9a-fA-F]{3,4}(?![\w-])|(?:rgba?|hsla?|oklch|oklab|hwb)\([^()]*\)|[-_a-zA-Z][\w-]*/gi;
-    const TEXT_PROPS = /^(color|caret-color|accent-color|fill|stroke|-webkit-text-fill-color|-webkit-text-stroke-color|text-decoration-color|column-rule-color)$/;
+    // Balanced token scanner. Never enter URL/data URIs, strings, unknown
+    // functions (including relative colors), geometry or escaped identifiers.
+    const COLOR_FUNCTION=/^(?:rgb|rgba|hsl|hsla|oklch|oklab|hwb)$/i;
+    const COLOR_CONTAINER=/^(?:(?:repeating-)?(?:linear|radial|conic)-gradient|color-mix|drop-shadow|light-dark)$/i;
+    const TEXT_PROPS=/^(?:color|caret-color|accent-color|fill|stroke|stop-color|flood-color|lighting-color|-webkit-text-fill-color|-webkit-text-stroke-color|text-decoration-color|column-rule-color)$/;
+    const COLOR_PROPS=/^(?:background(?:-color|-image)?|(?:border|outline)(?:-[a-z]+)*-color|border-image(?:-source)?|box-shadow|text-shadow|filter|backdrop-filter|-webkit-filter|-webkit-backdrop-filter|-webkit-text-stroke|column-rule)$/i;
+    function quotedEnd(v,i){
+        const q=v[i];for(let j=i+1;j<v.length;j++){if(v[j]==='\\'){j++;continue;}if(v[j]===q)return j+1;}return v.length;
+    }
+    function commentEnd(v,i){const j=v.indexOf('*/',i+2);return j<0?v.length:j+2;}
+    function functionEnd(v,i){
+        let depth=1;
+        for(let j=i+1;j<v.length;j++){
+            if(v[j]==='"'||v[j]==="'"){j=quotedEnd(v,j)-1;continue;}
+            if(v[j]==='/'&&v[j+1]==='*'){j=commentEnd(v,j)-1;continue;}
+            if(v[j]==='\\'){j++;continue;}
+            if(v[j]==='(')depth++;
+            else if(v[j]===')'&&!--depth)return j+1;
+        }return -1;
+    }
+    function rewriteColors(v,replace,depth=0){
+        if(depth>24||v.length>2_000_000)return v;
+        let out='',i=0;
+        while(i<v.length){
+            const ch=v[i];let end;
+            if(ch==='"'||ch==="'"){end=quotedEnd(v,i);out+=v.slice(i,end);i=end;continue;}
+            if(ch==='/'&&v[i+1]==='*'){end=commentEnd(v,i);out+=v.slice(i,end);i=end;continue;}
+            if(ch==='\\'){const m=v.slice(i).match(/^\\(?:[0-9a-f]{1,6}\s?|[^\r\n])/i);end=i+(m?m[0].length:1);out+=v.slice(i,end);i=end;continue;}
+            const number=v.slice(i).match(/^[+-]?(?:\d*\.\d+|\d+\.?\d*)(?:e[+-]?\d+)?(?:%|[a-z][\w-]*)?/i);
+            if(number){out+=number[0];i+=number[0].length;continue;}
+            const token=v.slice(i).match(/^(?:#[\w-]+|[-_a-zA-Z][\w-]*)/);
+            if(!token){out+=ch;i++;continue;}
+            const word=token[0];end=i+word.length;
+            if(v[end]==='('&&!word.startsWith('#')){
+                const finish=functionEnd(v,end);
+                if(finish<0){out+=v.slice(i);break;}
+                const raw=v.slice(i,finish),inner=v.slice(end+1,finish-1);
+                if(COLOR_FUNCTION.test(word)){
+                    const valid=!/[()]/.test(inner)&&!/^\s*from\b/i.test(inner);
+                    out+=valid?replace(raw):raw;
+                }else if(COLOR_CONTAINER.test(word)){
+                    out+=word+'('+rewriteColors(inner,replace,depth+1)+')';
+                }else if(word.toLowerCase()==='var'){
+                    const m=inner.match(/^(\s*--[\w-]+\s*,)([\s\S]*)$/);
+                    out+=m?word+'('+m[1]+rewriteColors(m[2],replace,depth+1)+')':raw;
+                }else out+=raw;
+                i=finish;continue;
+            }
+            // CSS escapes embedded in identifiers are not color keywords.
+            if(v[end]==='\\'){out+=word;i=end;continue;}
+            out+=word.startsWith('--')?word:replace(word);i=end;
+        }
+        return out;
+    }
     const LONGHANDS = {
         background: ['background-color','background-image'],
+        'border-image':['border-image-source'], '-webkit-text-stroke':['-webkit-text-stroke-color'],
+        'border-block-color':['border-block-start-color','border-block-end-color'], 'border-inline-color':['border-inline-start-color','border-inline-end-color'],
         border: ['border-top-color','border-right-color','border-bottom-color','border-left-color'],
         'border-top': ['border-top-color'], 'border-right': ['border-right-color'],
         'border-bottom': ['border-bottom-color'], 'border-left': ['border-left-color'],
@@ -473,7 +526,10 @@
         const props = new Set();
         for (let i = 0; i < st.length; i++) {
             const prop = st[i];
-            for (const p of LONGHANDS[prop] || [prop]) props.add(p);
+            const expanded=LONGHANDS[prop];
+            // CSSOM cannot expand shorthand values with unresolved var().
+            if(expanded&&expanded.some(p=>st.getPropertyValue(p)))for(const p of expanded)props.add(p);
+            else props.add(prop);
         }
         return [...props].map(p => [p, st.getPropertyValue(p)]).filter(([,v]) => v);
     }
@@ -482,28 +538,36 @@
     const semanticName=/(?:^|[-_\s.#])(?:error|danger|warning|success|valid|invalid|alert|positive|negative)(?=$|[-_\s.#:[\]])/i;
     const VAR_GROUP={'--SmartThemeChatTintColor':'chat','--SmartThemeUserMesBlurTintColor':'user','--SmartThemeBotMesBlurTintColor':'bot','--SmartThemeQuoteColor':'quote'};
     function variableGroup(name,role){const key=Object.keys(VAR_GROUP).find(k=>k.toLowerCase()===name.toLowerCase());return key?VAR_GROUP[key]:role;}
+    let variableHints=new Map();
+    const variableRole=(p)=>variableHints.get(p);
     function roleFor(prop,c,selector=''){
         const p=prop.toLowerCase(),o=rgbToLch(c);let role=null;
         if(p.startsWith('--')){
             for(const [kind,names] of Object.entries(VARS))if(names.some(n=>n.toLowerCase()===p)){role=variableGroup(p,kind);break;}
             if(!role){
+                if(/(?:font|spacing|radius|width|height|duration|easing|z-index|mask|image|url|asset|icon-size|size|weight|family)(?:$|[-_])/.test(p)&&!/(?:color|gradient)/.test(p)&&!variableRole(prop))return null;
                 if(/shadow/.test(p))role='shadow';
                 else if(/border|outline|divider|stroke/.test(p))role='border';
-                else if(/(?:background|surface|panel|(?:^|[-_])bg(?:$|[-_]))/.test(p))role='bg';
+                else if(/(?:background|surface|panel|(?:^|[-_])(?:bg|paper|raised|canvas|card)(?:$|[-_]))/.test(p))role='bg';
                 else if(/italic|(?:^|[-_])em(?:$|[-_])/.test(p))role='em';
                 else if(/quote/.test(p))role='quote';
                 else if(/accent|link|highlight/.test(p))role='accent';
-                else if(/text|foreground|(?:^|[-_])fg(?:$|[-_])/.test(p))role='text';
+                else if(/text|foreground|(?:^|[-_])(?:fg|ink|muted|body)(?:$|[-_])/.test(p))role='text';
+                else if(/(?:pigment|ornament|decor|foil|gold|glow|highlight|dialogue)/.test(p))role='accent';
+                else if(/(?:^|[-_])(?:line|rim|edge|frame)(?:$|[-_])/.test(p))role='border';
                 else if(semanticName.test(p))role='accent';
+                else if(variableRole(prop))role=variableRole(prop);
                 else if((ctx.src==='dark'?o.L:1-o.L)<.40)role='bg';
                 else if((ctx.src==='dark'?o.L:1-o.L)>.62)role=o.C<.06?'text':'accent';
             }
         }else if(/shadow|filter/.test(p))role='shadow';
+        else if(/^(?:stop|flood|lighting)-color$/.test(p))role='accent';
         else if(TEXT_PROPS.test(p))role=p==='fill'||p==='stroke'?'accent':o.C<.065?'text':'accent';
-        else if(/border|outline/.test(p))role='border';
+        else if(/border|outline|column-rule/.test(p))role='border';
         else if(/background/.test(p))role='bg';
         if(role==='bg'){
-            if(/(?:user[-_ ]?(?:mes|msg|message)|is_user\s*=\s*['"]?true)/i.test(p+' '+selector))role='user';
+            if(/::(?:before|after)\b/.test(selector)&&/(?:mask|ornament|decor|pigment|divider|wave|corner|ribbon)/i.test(selector))role='accent';
+            else if(/(?:user[-_ ]?(?:mes|msg|message)|is_user\s*=\s*['"]?true)/i.test(p+' '+selector))role='user';
             else if(/(?:(?:bot|assistant|character)[-_ ]?(?:mes|msg|message)|is_user\s*=\s*['"]?false)/i.test(p+' '+selector))role='bot';
             else if(/(?:^|[\s.#:_-])(?:button|menu_button|btn)(?:$|[\s.#:_-])/i.test(p+' '+selector))role='button';
             else if(/(?:^|[\s.#:_-])chat(?:$|[\s.#:_-])/i.test(p+' '+selector))role='chat';
@@ -526,14 +590,15 @@
     }
 
     // возвращает новое значение или null, если менять нечего
-    function convertValue(prop, value, selector='', backgrounds=[]) {
+    function convertValue(prop, value, selector='', backgrounds=[], roleOverride=null) {
         if (excludedSelector(selector)) return null;
-        if (!value || !(prop.startsWith('--') || TEXT_PROPS.test(prop) || /^(?:background(?:-color|-image)?|(?:border|outline)(?:-[a-z]+)*-color|border-image-source|box-shadow|text-shadow|filter|backdrop-filter)$/i.test(prop))) return null;
+        if (!value || !(prop.startsWith('--') || TEXT_PROPS.test(prop) || COLOR_PROPS.test(prop))) return null;
+        if(prop.startsWith('--')&&!variableRole(prop)&&/(?:font|family|content|asset|mask|image|url|spacing|radius|width|height|duration|easing|size|weight)(?:$|[-_])/i.test(prop)&&!/(?:color|gradient)/i.test(prop))return null;
         let changed = false;
-        const out = value.replace(COLOR_RE, m => {
+        const out = rewriteColors(value, m => {
             const c = parseColor(m);
             if (!c || c.a === 0) return m;
-            const role = roleFor(prop, c, selector);
+            const role = roleOverride && !semanticName.test(selector) ? roleOverride : roleFor(prop, c, selector);
             if (!role || ctx.S.locks.includes(role.replace(/^semantic-/,''))) return m;
             const next = convert(role, c, backgrounds);
             changed = true;
@@ -542,54 +607,100 @@
         return changed ? out : null;
     }
 
-    // CSSOM -> новый CSS только с перекрашенными объявлениями
-    function ruleToCss(rule) {
-        if (typeof CSSStyleRule !== 'undefined' && rule instanceof CSSStyleRule) {
-            let decl = '';
-            const st = rule.style;
-            const bg=declarationBackground(st,rule.selectorText);
-            for (const [prop, value] of declarations(st)) {
-                const out = convertValue(prop, value, rule.selectorText, bg);
-                if (out) decl += `${prop}:${out} !important;`;
-            }
-            return decl ? `${rule.selectorText}{${decl}}` : '';
-        }
-        if (typeof CSSMediaRule !== 'undefined' && rule instanceof CSSMediaRule) {
-            const inner = Array.from(rule.cssRules).map(ruleToCss).join('');
-            return inner ? `@media ${rule.media.mediaText}{${inner}}` : '';
-        }
-        if (typeof CSSSupportsRule !== 'undefined' && rule instanceof CSSSupportsRule) {
-            const inner = Array.from(rule.cssRules).map(ruleToCss).join('');
-            return inner ? `@supports ${rule.conditionText}{${inner}}` : '';
-        }
-        if (typeof CSSKeyframesRule !== 'undefined' && rule instanceof CSSKeyframesRule) {
-            let any = false, frames = '';
-            for (const kf of Array.from(rule.cssRules)) {
-                let d = '';
-                for (let i = 0; i < kf.style.length; i++) {
-                    const prop = kf.style[i];
-                    const val = kf.style.getPropertyValue(prop);
-                    const out = convertValue(prop, val);
-                    if (out) any = true;
-                    d += `${prop}:${out || val};`;
+    // Infer unknown custom-property roles from actual declarations, including
+    // aliases. Explicit semantic names still win over inference.
+    function maskPaint(st){
+        for(const p of ['mask','mask-image','-webkit-mask','-webkit-mask-image']){
+            const v=st.getPropertyValue(p);if(v&&v!=='none'&&!/^none\s*(?:,|$)/.test(v))return true;
+        }return false;
+    }
+    function variableRefs(value){
+        // Reuse the balanced scanner logic to avoid matching references in URLs or strings.
+        const refs=new Set();let i=0;
+        while(i<value.length){
+            const ch=value[i];
+            if(ch==='"'||ch==="'"){i=quotedEnd(value,i);continue;}
+            if(ch==='/'&&value[i+1]==='*'){i=commentEnd(value,i);continue;}
+            const m=value.slice(i).match(/^(url|var)\(/i);
+            if(m){const end=functionEnd(value,i+m[0].length-1);if(end<0)break;
+                if(m[1].toLowerCase()==='url'){i=end;continue;}
+                const ref=value.slice(i+m[0].length,end-1).match(/^\s*(--[\w-]+)/);if(ref)refs.add(ref[1]);i+=m[0].length;continue;}
+            i++;
+        }return [...refs];
+    }
+    function collectVariableHints(rules){
+        const counts=new Map(),edges=[];
+        const add=(name,role,n=1)=>{if(!role)return;let m=counts.get(name);if(!m){m=new Map();counts.set(name,m);}m.set(role,(m.get(role)||0)+n);};
+        const visit=(list,selector='',depth=0)=>{
+            if(depth>24)return;
+            for(const rule of list){
+                const sel=rule.selectorText?selector+' '+rule.selectorText:selector;
+                if(rule.style){
+                    const masked=maskPaint(rule.style);
+                    for(const [prop,value] of declarations(rule.style)){
+                        const refs=variableRefs(value);if(!refs.length)continue;
+                        if(prop.startsWith('--')){for(const r of refs)edges.push([prop,r]);continue;}
+                        if(!TEXT_PROPS.test(prop)&&!COLOR_PROPS.test(prop))continue;
+                        const kind=masked&&/^background/.test(prop)?'accent':roleFor(prop,{r:128,g:128,b:128,a:1},sel);
+                        for(const ref of refs)add(ref,kind?.replace(/^semantic-/,''));
+                    }
                 }
-                frames += `${kf.keyText}{${d}}`;
+                if(rule.cssRules&&!(typeof CSSKeyframesRule!=='undefined'&&rule instanceof CSSKeyframesRule))visit(Array.from(rule.cssRules),sel,depth+1);
             }
-            return any ? `@keyframes ${rule.name}{${frames}}` : '';
+        };
+        visit(rules);
+        // Propagate alias usage without exponential counting or cycles.
+        const direct=new Map([...counts].map(([k,m])=>[k,new Map(m)]));
+        for(const [start,m] of direct){
+            const queue=[start],seen=new Set([start]);
+            for(let i=0;i<queue.length&&i<256;i++)for(const [a,b] of edges)if(a===queue[i]&&!seen.has(b)){
+                seen.add(b);queue.push(b);for(const [role,n] of m)add(b,role,n);
+            }
         }
-        // Preserve modern grouping rules without rewriting their selectors or conditions.
-        if (rule.cssRules && /^@(layer|container|scope|starting-style)\b/i.test(rule.cssText)) {
-            const head = rule.cssText.slice(0, rule.cssText.indexOf('{')).trim();
-            const inner = Array.from(rule.cssRules).map(ruleToCss).join('');
-            return inner ? head + '{' + inner + '}' : '';
+        const result=new Map();
+        for(const [name,m] of counts){const list=[...m].sort((a,b)=>b[1]-a[1]);if(list.length===1||list[0][1]>list[1][1])result.set(name,list[0][0]);}
+        return result;
+    }
+    function ruleToCss(rule,parent='',depth=0) {
+        if(depth>24)return '';
+        if(typeof CSSStyleRule!=='undefined'&&rule instanceof CSSStyleRule){
+            let decl='';
+            const st=rule.style,selector=parent+' '+rule.selectorText,bg=declarationBackground(st,selector),masked=maskPaint(st);
+            for(const [prop,value] of declarations(st)){
+                const out=convertValue(prop,value,selector,bg,masked&&/^background/.test(prop)?'accent':null);
+                if(out)decl+=prop+':'+out+' !important;';
+            }
+            // Native CSS nesting: retain the original parent and relative selectors.
+            const nested=rule.cssRules?Array.from(rule.cssRules).map(r=>ruleToCss(r,selector,depth+1)).join(''):'';
+            return decl||nested?rule.selectorText+'{'+decl+nested+'}':'';
+        }
+        if(typeof CSSKeyframesRule!=='undefined'&&rule instanceof CSSKeyframesRule){
+            let any=false,frames='';
+            for(const kf of Array.from(rule.cssRules)){
+                let d='';
+                // Retain every original declaration, including timing and transforms.
+                for(let i=0;i<kf.style.length;i++){
+                    const prop=kf.style[i],val=kf.style.getPropertyValue(prop),out=convertValue(prop,val);
+                    if(out)any=true;d+=prop+':'+(out||val)+';';
+                }
+                frames+=kf.keyText+'{'+d+'}';
+            }
+            return any?'@keyframes '+rule.name+'{'+frames+'}':'';
+        }
+        // Never import/fetch another stylesheet, alter font faces, or copy resource URLs.
+        // @layer is kept in place rather than flattened into a different cascade.
+        if(rule.cssRules&&/^@(media|supports|layer|container|scope|starting-style)\b/i.test(rule.cssText)){
+            const head=rule.cssText.slice(0,rule.cssText.indexOf('{')).trim();
+            const inner=Array.from(rule.cssRules).map(r=>ruleToCss(r,parent,depth+1)).join('');
+            return inner?head+'{'+inner+'}':'';
         }
         return '';
     }
-
-    function sheetToCss(sheet) {
-        let rules;
-        try { rules = Array.from(sheet.cssRules); } catch { return ''; }
-        return rules.map(ruleToCss).join('\n');
+    function sheetToCss(sheet){
+        let rules;try{rules=Array.from(sheet.cssRules);}catch{return '';}
+        const previous=variableHints;
+        try{variableHints=new Map();variableHints=collectVariableHints(rules);return rules.map(r=>ruleToCss(r)).join('\n');}
+        finally{variableHints=previous;}
     }
 
     // ====== слой стилей ======
@@ -665,9 +776,9 @@
         st.cssText = original || '';
         let patches = 0;
         const selector=(el.id?'#'+el.id:'')+' '+(typeof el.className==='string'?el.className.split(/\s+/).filter(Boolean).map(x=>'.'+x).join(' '):'')+' '+(el.tagName||'').toLowerCase();
-        const bg=declarationBackground(st,selector);
+        const bg=declarationBackground(st,selector),masked=maskPaint(st);
         for (const [prop, value] of declarations(st)) {
-            const out = convertValue(prop, value, selector, bg);
+            const out = convertValue(prop, value, selector, bg,masked&&/^background/.test(prop)?'accent':null);
             if (out) { st.setProperty(prop, out, 'important'); patches++; }
         }
         const applied = patches ? st.cssText : original;
@@ -1139,7 +1250,7 @@
         const sample=id=>`<div class="tf-pv" id="${id}"><span class="tf-pvl">${id.endsWith('before')?t('before'):t('after')}</span><div class="tf-b tf-bu">${t('sQuote')}</div><div class="tf-b tf-bb"><em>${t('sItalic')}</em>${t('sRest')}</div><div class="tf-pv-compose" aria-hidden="true"><span></span><i class="fa-solid fa-paper-plane"></i></div></div>`;
         const tabs=ATELIER_TABS.map((key,i)=>`<button type="button" id="tf_tab_${key}" role="tab" aria-controls="tf_panel_${key}" aria-selected="${i===0}" tabindex="${i===0?0:-1}" data-tab="${key}" class="tf-tab${i===0?' tf-on':''}"><i class="fa-solid ${['fa-sliders','fa-palette','fa-gear'][i]}" aria-hidden="true"></i><span>${t(['tabStudio','tabPalettes','tabSettings'][i])}</span></button>`).join('');
         return `<div class="tf-shell" id="tf_advanced">
-          <div class="tf-masthead"><div class="tf-brand-mark" aria-hidden="true"><i class="fa-solid fa-circle-half-stroke"></i></div><div class="tf-brand"><strong>Theme Flip</strong><span> A T E L I E R </span></div><span class="tf-version">1.1</span></div>
+          <div class="tf-masthead"><div class="tf-brand-mark" aria-hidden="true"><i class="fa-solid fa-circle-half-stroke"></i></div><div class="tf-brand"><strong>Theme Flip</strong><span> A T E L I E R </span></div><span class="tf-version">1.2</span></div>
           <div class="tf-status" id="tf_status" role="status">${t('atelierStatus')}</div>
           <div class="tf-tabs" id="tf_tabs" role="tablist" aria-label="Theme Flip">${tabs}</div>
           <section class="tf-panel" id="tf_panel_studio" role="tabpanel" aria-labelledby="tf_tab_studio">
@@ -1160,7 +1271,7 @@
             <div class="tf-card"><div class="tf-h"><b>${t('atelierTiming')}</b></div><div class="tf-pills" id="tf_auto_pills"><button type="button" class="tf-pill" data-auto="off">${t('manual')}</button><button type="button" class="tf-pill" data-auto="system">${t('system')}</button><button type="button" class="tf-pill" data-auto="time">${t('time')}</button></div><div class="tf-time-row" id="tf_time_row" hidden><span>${t('lightFromTo')}</span><input type="time" id="tf_from" class="text_pole" aria-label="${t('lightFromTo')} 1"><input type="time" id="tf_to" class="text_pole" aria-label="${t('lightFromTo')} 2"></div></div>
             <div class="tf-card"><div class="tf-h"><b>${t('atelierScope')}</b></div><label class="tf-setting"><span>${t('invert')}</span><input type="checkbox" id="tf_invert"></label><label class="tf-setting"><span>${t('chat')}<small>${t('chatHint')}</small></span><input type="checkbox" id="tf_chat"></label><label class="tf-control"><b>${t('exclude')}</b><input id="tf_exclude" class="text_pole" type="text" maxlength="1600" placeholder="#my_panel, .my_widget"><small>${t('excludeHint')}</small></label></div>
             <div class="tf-card"><b>${t('atelierReset')}</b><small>${t('atelierResetHint')}</small><button type="button" id="tf_reset" class="tf-action"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> ${t('reset')}</button></div>
-            <div class="tf-footer">${t('atelierVersion')} · v1.1.0</div>
+            <div class="tf-footer">${t('atelierVersion')} · v1.2.0</div>
           </section>
         </div>`;
     }
@@ -1434,7 +1545,7 @@
     function backupPayload(){return {themeFlip:3,kind:'backup',settings:sanitizeSettings(settings),enabled:!!enabled,presets:loadPresets()};}
     function exportBackup(){downloadText(JSON.stringify(backupPayload(),null,2),'theme-flip-backup.json','application/json');}
     function cssSnapshot(source,overlay,vars,full){
-        const header='/* Theme Flip 1.1 — '+(full?'source Custom CSS + color layer':'color overlay')+'. Chat content excluded. */\n';
+        const header='/* Theme Flip 1.2 — '+(full?'source Custom CSS + color layer':'color overlay')+'. Chat content excluded. */\n';
         const clean=String(source||'').trim();
         if(!full)return header+String(overlay||'').trim()+'\n';
         // @import rules must stay at the start; append the base variables after the source.
@@ -1519,6 +1630,8 @@
         };
         bindCustom();
         new MutationObserver(bindCustom).observe(document.head, { childList: true });
+        // Floating CSS Editor forwards input to the native #customCSS textarea.
+        document.addEventListener('input',e=>{if(e.target?.id==='customCSS'||e.target?.id==='floating-customCSS'){customCache=null;scheduleFull();}});
         document.addEventListener('visibilitychange', () => {
             if (!document.hidden && settings.auto !== 'off' && autoWant() !== lastWant) refresh();
         });
