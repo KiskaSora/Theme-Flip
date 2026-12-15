@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.8.0-9a8cff">
+  <img alt="version" src="https://img.shields.io/badge/version-0.9.0-9a8cff">
   <img alt="SillyTavern" src="https://img.shields.io/badge/SillyTavern-1.19%2B-7fd6c2">
   <img alt="storage" src="https://img.shields.io/badge/storage-browser%20only-ffd37a">
   <img alt="network" src="https://img.shields.io/badge/network-none-ff7aa8">
@@ -149,6 +149,10 @@ Bug reports with a screenshot and the theme name are the most helpful. If a colo
 
 Choose and add a license file (for example MIT) before publishing.
 
-### Color engine 0.8.0
+### Color engine 0.9.0
 
 OKLCH mapping preserves hue and compresses chroma to sRGB. Contrast targets (4.5:1 for text, 3:1 for borders) apply to known theme surfaces and explicit solid backgrounds within the same rule. Images and transparency can prevent guaranteed contrast. Literal OKLCH, OKLab, HWB, RGB, HSL and browser-supported named colors are handled; relative colors and other advanced expressions are not fully supported. Recognizable status selectors retain hue. Existing presets remain compatible.
+
+### Advanced color studio (0.9.0)
+
+Eight built-in palettes, inversion strength, cool/warm temperature, contrast (0 disables adjustment; 50 targets 4.5:1 text, 100 targets 7:1), per-role hue/chroma controls, and locks. Role colors preserve lightness structure and are not exact pixel replacements. Locks skip direct transformations; inherited CSS may still change. Exclusions accept literal IDs/classes and restore known ST variables in those subtrees; arbitrary selectors and external stylesheet inheritance are not isolated. Presets with advanced settings export as format 2, while older presets remain readable. Default settings retain the 0.8 engine.

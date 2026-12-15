@@ -1,5 +1,5 @@
 /*
- * Theme Flip v0.8.0
+ * Theme Flip v0.9.0
  * Кнопка в меню волшебной палочки + панель в настройках расширений.
  *
  *  • тёмная ⇄ светлая с сохранением оттенка (в обе стороны)
@@ -37,6 +37,14 @@
             myTheme: 'Моя тема', badFile: 'Не получилось прочитать файл',
             noPresets: 'В файле нет подходящих пресетов',
             imported: n => `Импортировано пресетов: ${n}`,
+            advanced:'Студия цвета', palettes:'Готовые палитры', clearPalette:'Убрать палитру',
+            flipStrength:'Сила инверсии', temperature:'Температура (холоднее / теплее)', contrast:'Контраст',
+            paletteStrength:'Сила раздельных цветов', roles:'Цвета по элементам', original:'Оригинал',
+            roleColor:'Свой оттенок', lock:'Не изменять', exclude:'Исключения CSS',
+            excludeHint:'ID и классы через запятую, например #my_panel, .my_widget. Общие наследуемые стили могут остаться.',
+            role_bg:'Фон и панели', role_chat:'Фон чата', role_user:'Сообщения пользователя', role_bot:'Сообщения персонажа',
+            role_text:'Основной текст', role_em:'Курсив', role_quote:'Цитаты', role_accent:'Акценты',
+            role_button:'Кнопки (фон)', role_border:'Рамки', role_shadow:'Тени', role_other:'Прочие цвета',
         },
         en: {
             menuBtn: 'Light / dark theme', off: 'off', before: 'BEFORE', after: 'AFTER',
@@ -52,6 +60,14 @@
             myTheme: 'My theme', badFile: 'Could not read the file',
             noPresets: 'No valid presets in the file',
             imported: n => `Imported presets: ${n}`,
+            advanced:'Color studio', palettes:'Ready-made palettes', clearPalette:'Clear palette',
+            flipStrength:'Inversion strength', temperature:'Temperature (cool / warm)', contrast:'Contrast',
+            paletteStrength:'Individual color strength', roles:'Colors by element', original:'Original',
+            roleColor:'Custom hue', lock:'Keep original', exclude:'CSS exclusions',
+            excludeHint:'Comma-separated IDs and classes, e.g. #my_panel, .my_widget. Inherited shared styles may remain.',
+            role_bg:'Background & panels', role_chat:'Chat background', role_user:'User messages', role_bot:'Character messages',
+            role_text:'Body text', role_em:'Italic', role_quote:'Quotes', role_accent:'Accents',
+            role_button:'Buttons (background)', role_border:'Borders', role_shadow:'Shadows', role_other:'Other colors',
         },
     };
     function lang() {
@@ -67,7 +83,22 @@
     const STYLE_ID = 'theme-flip-style';
     const CHAT_STYLE_ID = 'theme-flip-chat-style';
 
+    const ROLE_KEYS=['bg','chat','user','bot','text','em','quote','accent','button','border','shadow','other'];
+    const ROLE_BASE={chat:'bg',user:'bg',bot:'bg',button:'bg',quote:'accent'};
+    const BASE_ROLE=role=>ROLE_BASE[role]||role;
+    const BASE_ADV=()=>({flip:100,temp:0,contrast:50,strength:80,colors:{},locks:[],exclude:[]});
+    const PALETTES=[
+        {name:'Black Cherry', c:['#4b2737','#351d2b','#774456','#5a3545','#e8d2dc','#d0a6b7','#df91ac','#b85b80','#914862','#886272','#452535','#b86e8b']},
+        {name:'Rose Quartz', c:['#cba6b7','#d6bcc8','#e7b6c8','#cbb9d0','#f0dce4','#bb9db6','#dc809c','#a66b99','#c47c9a','#b79aab','#836277','#d5a5bd']},
+        {name:'Poison Garden', c:['#32483a','#24392d','#48634e','#374d3b','#e2dfbd','#b2b99a','#b5c77a','#849c52','#536e48','#74836b','#26362a','#8b9b66']},
+        {name:'Moonlight', c:['#46536d','#303d56','#617aa1','#465975','#dce5f4','#a6b6d8','#a5c5ee','#8c9fcf','#526d9a','#7486a0','#283953','#8d9fbd']},
+        {name:'Porcelain', c:['#e8ddd7','#eee4dc','#d4e0ea','#e0cfd2','#544b50','#99888a','#9c6470','#7e91a8','#9daebb','#b2a1a0','#726168','#baa8a6']},
+        {name:'Antique Gold', c:['#55432c','#403321','#826541','#6c5536','#e8d7b3','#c8b18a','#e3c181','#b99653','#a08047','#9b825d','#392d1e','#c3a273']},
+        {name:'Ocean Pearl', c:['#3e6775','#2a4b60','#588c9a','#48758b','#e1ecec','#9bbbc5','#8ed8d3','#66b0bb','#4c8b9d','#789da4','#2e4c59','#92c7cd']},
+        {name:'Velvet Noir', c:['#3d3049','#292333','#5c426b','#493952','#e6d9ea','#bdaccb','#d3a6e2','#a684bf','#805da0','#806d8e','#302339','#ac96bd']},
+    ];
     const DEFAULTS = {
+        adv: null,         // migrated to a fresh normalized object on load/reset
         mode: null,       // explicit desired polarity; null = legacy/native until selected
         chat: true,       // перекрашивать содержимое чата (style / inline-цвета в сообщениях)
         invert: true,     // менять светлая ⇄ тёмная (иначе только перекраска)
@@ -105,6 +136,23 @@
     // ====== состояние ======
     const bounded = (v, fallback, min, max) => typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
     const validTime = v => typeof v === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v);
+    function sanitizeAdvanced(value){
+        const p=value&&typeof value==='object'&&!Array.isArray(value)?value:{};
+        const d=BASE_ADV(), colors={};
+        for(const k of ROLE_KEYS){
+            const v=p.colors?.[k];
+            if(typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v))colors[k]=v.toLowerCase();
+        }
+        const entries=typeof p.exclude==='string'?p.exclude.split(','):Array.isArray(p.exclude)?p.exclude:[];
+        return {flip:Math.round(bounded(p.flip,d.flip,0,100)),temp:Math.round(bounded(p.temp,d.temp,-100,100)),
+            contrast:Math.round(bounded(p.contrast,d.contrast,0,100)),strength:Math.round(bounded(p.strength,d.strength,0,100)),
+            colors,locks:ROLE_KEYS.filter(k=>Array.isArray(p.locks)&&p.locks.includes(k)),
+            exclude:[...new Set(entries.filter(x=>typeof x==='string').map(x=>x.trim()).filter(x=>/^[#.][a-zA-Z_][\w-]{0,79}$/.test(x)))].slice(0,20)};
+    }
+    function freshSettings(){return {...DEFAULTS,adv:BASE_ADV()};}
+    function advancedNonDefault(a){
+        return a.flip!==100||a.temp!==0||a.contrast!==50||a.strength!==80||Object.keys(a.colors).length>0||a.locks.length>0||a.exclude.length>0;
+    }
     let settings = loadSettings();
     let enabled = false;
     try { enabled = localStorage.getItem(LS_ENABLED) === '1'; } catch { /* storage unavailable */ }
@@ -123,6 +171,7 @@
         try {
             const p = JSON.parse(localStorage.getItem(LS_SETTINGS) || '{}') || {};
             return {
+                adv:sanitizeAdvanced(p.adv),
                 mode: ['light','dark'].includes(p.mode) ? p.mode : null,
                 chat: typeof p.chat === 'boolean' ? p.chat : DEFAULTS.chat,
                 invert: typeof p.invert === 'boolean' ? p.invert : DEFAULTS.invert,
@@ -135,7 +184,7 @@
                 from: validTime(p.from) ? p.from : DEFAULTS.from,
                 to: validTime(p.to) ? p.to : DEFAULTS.to,
             };
-        } catch { return { ...DEFAULTS }; }
+        } catch { return freshSettings(); }
     }
     function saveSettings() {
         try { localStorage.setItem(LS_SETTINGS, JSON.stringify(settings)); } catch { /* ignore */ }
@@ -330,7 +379,8 @@
         let {L,C,H,a}=base;
         if(a===0)return base;
         const flip=ctx.src!==ctx.target,light=ctx.target==='light';
-        const semantic=role.startsWith('semantic-'),kind=semantic?role.slice(9):role;
+        const semantic=role.startsWith('semantic-'),group=semantic?role.slice(9):role,kind=BASE_ROLE(group);
+        if(S.locks.includes(group))return base;
         if(flip){
             switch(kind){
                 case 'bg':L=light?T.lightBgTop-T.lightBgSpan*L:T.darkBgFloor+T.darkBgSpan*(1-L);C*=light?.65:.85;break;
@@ -341,7 +391,8 @@
                 case 'shadow':if(light)a*=T.shadowAlphaMul;break;
             }
         }
-        if(kind==='bg')L=clamp(L+S.bgShift*.007,.025,.995);
+        if(flip){const k=S.flip/100;L=base.L+(L-base.L)*k;C=base.C+(C-base.C)*k;a=base.a+(a-base.a)*k;}
+        if(kind==='bg'&&S.bgShift)L=clamp(L+S.bgShift*.007,.025,.995);
         if(kind!=='shadow'&&!semantic){
             const k=S.tk;
             if(k>0){
@@ -351,13 +402,29 @@
                 C=C*(1-k*.42)+Math.min(S.tc,cap)*k*.68;
             }
             C*=S.sat/100;
+            // Temperature offsets the OKLab yellow/blue axis, not the hue wheel.
+            if(S.temp){
+                const A=C*Math.cos(H*rad),B=C*Math.sin(H*rad)+S.temp/100*(kind==='text'?.022:.046);
+                C=Math.hypot(A,B);H=hue360(Math.atan2(B,A)/rad);
+            }
+        }
+        // Per-role palette colors set hue/chroma without flattening lightness.
+        // Status colors and locked groups deliberately ignore all palette overrides.
+        const anchor=S.colors[group];
+        if(anchor&&!semantic){
+            const k=S.strength/100,delta=((anchor.H-H+540)%360)-180;
+            if(anchor.C>.006)H=C<.008?anchor.H:hue360(H+delta*k);
+            const cap={bg:.13,text:.08,em:.14,accent:.23,border:.13,shadow:.09,other:.20}[kind]??.16;
+            C=C*(1-k)+Math.min(anchor.C,cap)*k;
         }
         return gamutMap({L,C,H,a});
     }
     const conversionCache=new Map();
     function convertLch(role,c,backgrounds=[]){
-        const o=transformColor(role,c),kind=role.replace(/^semantic-/,'');
-        const min=['text','em','accent'].includes(kind)?TUNE.textContrast:kind==='border'?TUNE.borderContrast:0;
+        const group=role.replace(/^semantic-/,''),kind=BASE_ROLE(group),S=ctx.S;
+        const o=transformColor(role,c);
+        if(S.locks.includes(group)||S.contrast===0||(ctx.src!==ctx.target&&S.flip===0&&!S.recolor))return o;
+        const min=['text','em','accent'].includes(kind)?(S.contrast<=50?TUNE.textContrast*S.contrast/50:TUNE.textContrast+(7-TUNE.textContrast)*(S.contrast-50)/50):kind==='border'?(S.contrast<=50?TUNE.borderContrast*S.contrast/50:TUNE.borderContrast+(4.5-TUNE.borderContrast)*(S.contrast-50)/50):0;
         return min&&backgrounds.length?ensureContrast(o,backgrounds,min):o;
     }
     function convert(role,c,backgrounds=[]){
@@ -397,16 +464,19 @@
 
     // Role-aware mapping; protect recognizable status hues.
     const semanticName=/(?:^|[-_\s.#])(?:error|danger|warning|success|valid|invalid|alert|positive|negative)(?=$|[-_\s.#:[\]])/i;
+    const VAR_GROUP={'--SmartThemeChatTintColor':'chat','--SmartThemeUserMesBlurTintColor':'user','--SmartThemeBotMesBlurTintColor':'bot','--SmartThemeQuoteColor':'quote'};
+    function variableGroup(name,role){const key=Object.keys(VAR_GROUP).find(k=>k.toLowerCase()===name.toLowerCase());return key?VAR_GROUP[key]:role;}
     function roleFor(prop,c,selector=''){
         const p=prop.toLowerCase(),o=rgbToLch(c);let role=null;
         if(p.startsWith('--')){
-            for(const [kind,names] of Object.entries(VARS))if(names.some(n=>n.toLowerCase()===p)){role=kind;break;}
+            for(const [kind,names] of Object.entries(VARS))if(names.some(n=>n.toLowerCase()===p)){role=variableGroup(p,kind);break;}
             if(!role){
                 if(/shadow/.test(p))role='shadow';
                 else if(/border|outline|divider|stroke/.test(p))role='border';
                 else if(/(?:background|surface|panel|(?:^|[-_])bg(?:$|[-_]))/.test(p))role='bg';
                 else if(/italic|(?:^|[-_])em(?:$|[-_])/.test(p))role='em';
-                else if(/accent|quote|link|highlight/.test(p))role='accent';
+                else if(/quote/.test(p))role='quote';
+                else if(/accent|link|highlight/.test(p))role='accent';
                 else if(/text|foreground|(?:^|[-_])fg(?:$|[-_])/.test(p))role='text';
                 else if(semanticName.test(p))role='accent';
                 else if((ctx.src==='dark'?o.L:1-o.L)<.40)role='bg';
@@ -416,9 +486,22 @@
         else if(TEXT_PROPS.test(p))role=p==='fill'||p==='stroke'?'accent':o.C<.065?'text':'accent';
         else if(/border|outline/.test(p))role='border';
         else if(/background/.test(p))role='bg';
+        if(role==='bg'){
+            if(/(?:user[-_ ]?(?:mes|msg|message)|is_user\s*=\s*['"]?true)/i.test(p+' '+selector))role='user';
+            else if(/(?:(?:bot|assistant|character)[-_ ]?(?:mes|msg|message)|is_user\s*=\s*['"]?false)/i.test(p+' '+selector))role='bot';
+            else if(/(?:^|[\s.#:_-])(?:button|menu_button|btn)(?:$|[\s.#:_-])/i.test(p+' '+selector))role='button';
+            else if(/(?:^|[\s.#:_-])chat(?:$|[\s.#:_-])/i.test(p+' '+selector))role='chat';
+        }else if(role==='text'||role==='accent'){
+            if(/(?:^|[\s>+~.#:_-])(?:blockquote|q|quote)(?:$|[\s>+~.#:_-])/i.test(selector))role='quote';
+            else if(/(?:^|[\s>+~.#:_-])(?:em|italic)(?:$|[\s>+~.#:_-])/i.test(selector))role='em';
+        }
         if(!role&&hasRecolor(ctx.S))role='other';
         if(role&&(semanticName.test(p)||semanticName.test(selector))&&role!=='shadow')return 'semantic-'+role;
         return role;
+    }
+    function excludedSelector(selector){
+        const tokens=selector.match(/[.#][a-zA-Z_][\w-]*/g)||[];
+        return ctx.S.exclude.some(x=>tokens.includes(x));
     }
     function declarationBackground(st,selector=''){
         const c=parseColor(st.getPropertyValue('background-color')),image=st.getPropertyValue('background-image');
@@ -428,13 +511,14 @@
 
     // возвращает новое значение или null, если менять нечего
     function convertValue(prop, value, selector='', backgrounds=[]) {
+        if (excludedSelector(selector)) return null;
         if (!value || !(prop.startsWith('--') || TEXT_PROPS.test(prop) || /^(?:background(?:-color|-image)?|(?:border|outline)(?:-[a-z]+)*-color|border-image-source|box-shadow|text-shadow|filter|backdrop-filter)$/i.test(prop))) return null;
         let changed = false;
         const out = value.replace(COLOR_RE, m => {
             const c = parseColor(m);
             if (!c || c.a === 0) return m;
             const role = roleFor(prop, c, selector);
-            if (!role) return m;
+            if (!role || ctx.S.locks.includes(role.replace(/^semantic-/,''))) return m;
             const next = convert(role, c, backgrounds);
             changed = true;
             return next;
@@ -557,13 +641,14 @@
         colored.delete(el);
     }
     function inlineOne(el, force = false) {
+        if(ctx.S.exclude.some(x=>el.closest?.(x))){restoreInline(el);return;}
         const state = seen.get(el), raw = el.getAttribute('style');
         if (!force && state && raw === state.applied && state.ver === ctxVer) return;
         const original = originalNow(el, state);
         const st = document.createElement('span').style;
         st.cssText = original || '';
         let patches = 0;
-        const selector=String(el.id||'')+' '+(typeof el.className==='string'?el.className:'');
+        const selector=(el.id?'#'+el.id:'')+' '+(typeof el.className==='string'?el.className.split(/\s+/).filter(Boolean).map(x=>'.'+x).join(' '):'')+' '+(el.tagName||'').toLowerCase();
         const bg=declarationBackground(st,selector);
         for (const [prop, value] of declarations(st)) {
             const out = convertValue(prop, value, selector, bg);
@@ -692,9 +777,9 @@
 
     function pageBgCss(tint) {
         const layers = ['#bg1', '#bg_custom'].map(s => document.querySelector(s)).filter(Boolean);
-        if (layers.some(realImage)) return ''; // настоящая картинка фона — не трогаем
+        if (ctx.S.locks.includes('bg') || ctx.S.flip===0 || layers.some(realImage)) return ''; // настоящая картинка фона — не трогаем
         const t = transformColor('bg', { ...tint, a: 1 });
-        t.L = clamp(t.L + (ctx.target === 'light' ? TUNE.pageDeltaLight : TUNE.pageDeltaDark), .02, .98);
+        t.L = clamp(t.L + ctx.S.flip/100*(ctx.target === 'light' ? TUNE.pageDeltaLight : TUNE.pageDeltaDark), .02, .98);
         const color = fmtObj(t);
 
         let css = '';
@@ -729,7 +814,7 @@
     }
 
     function hasRecolor(d) {
-        return d.hue !== 0 || d.sat !== 100 || d.bgShift !== 0 || d.hasAccent || d.tk > 0;
+        return d.recolor;
     }
 
     function plan(baseLight) {
@@ -741,14 +826,19 @@
             else if (settings.mode) target = settings.mode;
             else if (enabled) target = src === 'dark' ? 'light' : 'dark';
         }
-        if (target === src && !hasRecolor(derive())) return null;
+        const d=derive();
+        if ((target===src||d.flip===0) && !hasRecolor(d)) return null;
         return { src, target };
     }
 
     function derive() {
         const tx = parseColor(settings.tint) || { r: 142, g: 194, b: 242, a: 1 };
-        const tint=rgbToLch(tx);
+        const tint=rgbToLch(tx),a=sanitizeAdvanced(settings.adv);
+        const colors=Object.fromEntries(Object.entries(a.colors).map(([k,v])=>[k,rgbToLch(parseColor(v))]));
+        const tk=settings.tintOn?clamp((+settings.tintAmt||0)/100,0,1):0;
+        const recolor=settings.sat!==100||settings.bgShift!==0||tk>0||a.temp!==0||a.contrast!==50||(a.strength>0&&Object.keys(colors).length>0);
         return {
+            flip:a.flip,temp:a.temp,contrast:a.contrast,strength:a.strength,colors,locks:a.locks,exclude:a.exclude,recolor,
             hue: 0,
             sat: +settings.sat || 0,
             bgShift: +settings.bgShift || 0,
@@ -762,9 +852,9 @@
     // ====== предпросмотр «до / после» ======
     function themeBackgrounds(cs,tint){
         const page=transformColor('bg',{...tint,a:1});
-        if(ctx.src!==ctx.target)page.L=clamp(page.L+(ctx.target==='light'?TUNE.pageDeltaLight:TUNE.pageDeltaDark),.02,.98);
+        if(ctx.src!==ctx.target&&!ctx.S.locks.includes('bg')&&ctx.S.flip>0)page.L=clamp(page.L+ctx.S.flip/100*(ctx.target==='light'?TUNE.pageDeltaLight:TUNE.pageDeltaDark),.02,.98);
         const base=roundRgb(lchToRgb(page));
-        return VARS.bg.map(name=>parseColor(cs.getPropertyValue(name))).filter(Boolean).map(c=>roundRgb(composite(lchToRgb(transformColor('bg',c)),base)));
+        return VARS.bg.map(name=>{const c=parseColor(cs.getPropertyValue(name));return c?roundRgb(composite(lchToRgb(transformColor(variableGroup(name,'bg'),c)),base)):null;}).filter(Boolean);
     }
     function buildPreview(cs,backgrounds) {
         const items = {
@@ -780,7 +870,7 @@
         for (const [k, [name, role]] of Object.entries(items)) {
             const c = parseColor(cs.getPropertyValue(name)) || bgc || { r: 128, g: 128, b: 128, a: 1 };
             before[k] = `rgb(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)})`;
-            const o=convertLch(role,c,backgrounds);
+            const o=convertLch(variableGroup(name,role),c,backgrounds);
             after[k]=fmtObj({...o,a:1});
         }
         return { before, after };
@@ -830,10 +920,16 @@
             for (const name of names) {
                 const c = parseColor(cs.getPropertyValue(name));
                 if (!c) continue;
-                css += `${name}:${convert(role,c,backgrounds)} !important;`;
+                const group=variableGroup(name,role);
+                if(!S.locks.includes(group))css += `${name}:${convert(group,c,backgrounds)} !important;`;
             }
         }
         css += '}\n';
+        // Restore known inherited ST variables inside explicitly excluded subtrees.
+        if(S.exclude.length){
+            const originals=Object.values(VARS).flat().map(name=>{const c=parseColor(cs.getPropertyValue(name));return c?`${name}:${fmtRgb(c)} !important;`:'';}).join('');
+            css+=`${S.exclude.join(',')}{${originals}}\n`;
+        }
 
         // 2) Custom CSS: reuse the last conversion if source and palette are unchanged.
         const key=JSON.stringify([ctx.src,ctx.target,S,TUNE,backgrounds]);
@@ -963,8 +1059,48 @@
         $('tf_from').value = settings.from;
         $('tf_to').value = settings.to;
         $('tf_time_row').style.display = settings.auto === 'time' ? '' : 'none';
+        syncAdvanced();
     }
 
+    const ADV_RANGES=[['flip','flipStrength',0,100],['temp','temperature',-100,100],['contrast','contrast',0,100],['strength','paletteStrength',0,100]];
+    function choosePalette(index){
+        const p=PALETTES[index];if(!p)return false;
+        const a=sanitizeAdvanced(settings.adv);
+        a.colors=Object.fromEntries(ROLE_KEYS.map((k,i)=>[k,p.c[i]]));
+        // Palette colors are independent from the old global tint.
+        settings.tintOn=false;settings.adv=a;return true;
+    }
+    function syncAdvanced(){
+        if(!$('tf_advanced'))return;
+        const a=sanitizeAdvanced(settings.adv);
+        for(const [k] of ADV_RANGES){
+            $('tf_adv_'+k).value=a[k];
+            $('tf_adv_'+k+'_v').textContent=k==='contrast'?(a[k]===0?t('off'):a[k]===50?'4.5:1':(a[k]<50?4.5*a[k]/50:4.5+2.5*(a[k]-50)/50).toFixed(1)+':1'):a[k]+'%';
+        }
+        for(const k of ROLE_KEYS){
+            const color=$('tf_ac_'+k),toggle=$('tf_ae_'+k),lock=$('tf_al_'+k);
+            toggle.checked=!!a.colors[k];lock.checked=a.locks.includes(k);
+            color.value=a.colors[k]||'#888888';color.disabled=lock.checked;toggle.disabled=lock.checked;
+        }
+        const ex=$('tf_exclude');if(document.activeElement!==ex)ex.value=a.exclude.join(', ');
+    }
+    function advancedMarkup(){
+        const palettes=PALETTES.map((p,i)=>`<button type="button" class="tf-palette" data-palette="${i}"><span class="tf-palette-strip">${[0,2,4,6,7].map(j=>`<i style="background:${p.c[j]}"></i>`).join('')}</span><span>${p.name}</span></button>`).join('');
+        const ranges=ADV_RANGES.map(([k,label,min,max])=>`<label class="tf-group"><span class="tf-h"><span>${t(label)}</span><span id="tf_adv_${k}_v"></span></span><input type="range" class="tf-range tf-r-sat" id="tf_adv_${k}" min="${min}" max="${max}" step="1"></label>`).join('');
+        const roles=ROLE_KEYS.map(k=>`<div class="tf-role"><span>${t('role_'+k)}</span><label title="${t('roleColor')}"><input type="checkbox" id="tf_ae_${k}" aria-label="${t('role_'+k)}: ${t('roleColor')}"></label><input type="color" id="tf_ac_${k}" class="tf-colorbtn" aria-label="${t('role_'+k)}"><label title="${t('lock')}"><input type="checkbox" id="tf_al_${k}" aria-label="${t('role_'+k)}: ${t('lock')}"></label></div>`).join('');
+        return `<details id="tf_advanced" class="tf-advanced"><summary>${t('advanced')}</summary><div class="tf-advanced-body"><div class="tf-h"><span>${t('palettes')}</span><button type="button" id="tf_palette_clear" class="menu_button">${t('clearPalette')}</button></div><div class="tf-palette-grid" id="tf_palettes">${palettes}</div>${ranges}<div class="tf-role tf-role-head"><b>${t('roles')}</b><small>${t('roleColor')}</small><span></span><small>${t('lock')}</small></div>${roles}<label class="tf-group"><b>${t('exclude')}</b><input id="tf_exclude" class="text_pole" type="text" maxlength="1600" placeholder="#my_panel, .my_widget"><small>${t('excludeHint')}</small></label></div></details>`;
+    }
+    function bindAdvanced(changed){
+        $('tf_palettes').addEventListener('click',e=>{const b=e.target.closest('[data-palette]');if(b&&choosePalette(+b.dataset.palette))changed(false);});
+        $('tf_palette_clear').addEventListener('click',()=>{settings.adv.colors={};changed(false);});
+        for(const [k] of ADV_RANGES)$('tf_adv_'+k).addEventListener('input',e=>{settings.adv[k]=+e.target.value;changed(false);});
+        for(const k of ROLE_KEYS){
+            $('tf_ac_'+k).addEventListener('input',e=>{settings.adv.colors[k]=e.target.value;changed(false);});
+            $('tf_ae_'+k).addEventListener('change',e=>{if(e.target.checked)settings.adv.colors[k]=$('tf_ac_'+k).value;else delete settings.adv.colors[k];changed(false);});
+            $('tf_al_'+k).addEventListener('change',e=>{settings.adv.locks=settings.adv.locks.filter(x=>x!==k);if(e.target.checked)settings.adv.locks.push(k);changed(false);});
+        }
+        $('tf_exclude').addEventListener('change',e=>{settings.adv.exclude=sanitizeAdvanced({exclude:e.target.value}).exclude;e.target.value=settings.adv.exclude.join(', ');changed(false);});
+    }
     function buildPanel() {
         const host = $('extensions_settings2') || $('extensions_settings');
         if (!host) return false;
@@ -1009,6 +1145,8 @@
     <div class="tf-group"><div class="tf-h"><span>${t('bg')}</span><span id="tf_bg_v"></span></div>
       <input type="range" id="tf_bg" class="tf-range tf-r-bg" min="-10" max="6" step="1"></div>
 
+    ${advancedMarkup()}
+
     <div class="tf-group">
       <div class="tf-h"><span>${t('auto')}</span></div>
       <div class="tf-pills" id="tf_auto_pills">
@@ -1039,6 +1177,7 @@
         host.appendChild(wrap);
 
         const changed = (animate) => { saveSettings(); syncPanel(); animate ? refresh({ animate: true }) : refreshLive(); };
+        bindAdvanced(changed);
 
         $('tf_mode_light').addEventListener('click', () => setPolarity('light'));
         $('tf_mode_dark').addEventListener('click', () => setPolarity('dark'));
@@ -1074,7 +1213,7 @@
         $('tf_from').addEventListener('change', e => { settings.from = e.target.value || DEFAULTS.from; changed(true); });
         $('tf_to').addEventListener('change', e => { settings.to = e.target.value || DEFAULTS.to; changed(true); });
         $('tf_reset').addEventListener('click', () => {
-            settings = { ...DEFAULTS };
+            settings = freshSettings();
             enabled = false; saveEnabled();
             saveSettings(); setupAuto(); syncPanel(); refresh({ animate: true });
         });
@@ -1118,6 +1257,7 @@
             a: Math.round(bounded(p.a, 0, 0, 100)),
             s: Math.round(bounded(p.s, 100, 30, 160)),
             b: Math.round(bounded(p.b, 0, -10, 6)),
+            ...(advancedNonDefault(sanitizeAdvanced(p.x))?{x:sanitizeAdvanced(p.x)}:{}),
         };
     }
 
@@ -1142,6 +1282,7 @@
             a: settings.tintAmt,
             s: settings.sat,
             b: settings.bgShift,
+            x:settings.adv,
         });
     }
 
@@ -1178,6 +1319,7 @@
         settings.tintAmt = p.a;
         settings.sat = p.s;
         settings.bgShift = p.b;
+        settings.adv=sanitizeAdvanced(p.x);
         settings.invert = true;
         if (p.m) { settings.mode = p.m === 'l' ? 'light' : 'dark'; enabled = settings.mode !== base; saveEnabled(); }
         if (settings.auto !== 'off') { settings.auto = 'off'; setupAuto(); }
@@ -1215,7 +1357,7 @@
     function exportPresets() {
         let list = loadPresets();
         if (!list.length) list = [currentPreset(t('myTheme'))];
-        const blob = new Blob([JSON.stringify({ themeFlip: 1, presets: list })], { type: 'application/json' });
+        const blob = new Blob([JSON.stringify({ themeFlip: list.some(p=>p.x)?2:1, presets: list })], { type: 'application/json' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
         a.download = 'theme-flip-presets.json';
