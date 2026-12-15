@@ -1,0 +1,24 @@
+name: Theme Flip checks
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check index.js
+      - run: |
+          for f in tests/*.mjs; do
+            if [ "$f" != "tests/browser-smoke.mjs" ]; then node "$f" || exit 1; fi
+          done
+      - run: npm install --no-save --ignore-scripts playwright@1.58.2
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/browser-smoke.mjs
