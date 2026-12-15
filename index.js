@@ -1,5 +1,5 @@
 /*
- * Theme Flip v1.2.0
+ * Theme Flip v1.2.1
  * Кнопка в меню волшебной палочки + панель в настройках расширений.
  *
  *  • тёмная ⇄ светлая с сохранением оттенка (в обе стороны)
@@ -16,6 +16,7 @@
  * Файл темы не меняется. Выключение = всё как было.
  */
 (() => {
+    if(window.themeFlip?.__atelier)return;
     const LS_ENABLED = 'themeFlip_light';
     const LS_SETTINGS = 'themeFlip_settings';
     const LS_PRESETS = 'themeFlip_presets';
@@ -427,7 +428,7 @@
         // Per-role palette colors set hue/chroma without flattening lightness.
         // Status colors and locked groups deliberately ignore all palette overrides.
         const anchor=S.colors[group];
-        if(anchor&&!semantic){
+        if(anchor&&!semantic&&S.strength>0){
             const k=S.strength/100,delta=((anchor.H-H+540)%360)-180;
             if(anchor.C>.006)H=C<.008?anchor.H:hue360(H+delta*k);
             const cap={bg:.13,text:.08,em:.14,accent:.23,border:.13,shadow:.09,other:.20}[kind]??.16;
@@ -584,6 +585,7 @@
         return ctx.S.exclude.some(x=>tokens.includes(x));
     }
     function declarationBackground(st,selector=''){
+        if(maskPaint(st))return [];
         const c=parseColor(st.getPropertyValue('background-color')),image=st.getPropertyValue('background-image');
         if(!c||c.a<.999||(image&&image!=='none'))return [];
         return [roundRgb(lchToRgb(transformColor(roleFor('background-color',c,selector)||'bg',c)))];
@@ -592,6 +594,7 @@
     // возвращает новое значение или null, если менять нечего
     function convertValue(prop, value, selector='', backgrounds=[], roleOverride=null) {
         if (excludedSelector(selector)) return null;
+        if(ctx.src===ctx.target&&!ctx.S.recolor)return null;
         if (!value || !(prop.startsWith('--') || TEXT_PROPS.test(prop) || COLOR_PROPS.test(prop))) return null;
         if(prop.startsWith('--')&&!variableRole(prop)&&/(?:font|family|content|asset|mask|image|url|spacing|radius|width|height|duration|easing|size|weight)(?:$|[-_])/i.test(prop)&&!/(?:color|gradient)/i.test(prop))return null;
         let changed = false;
@@ -601,6 +604,8 @@
             const role = roleOverride && !semanticName.test(selector) ? roleOverride : roleFor(prop, c, selector);
             if (!role || ctx.S.locks.includes(role.replace(/^semantic-/,''))) return m;
             const next = convert(role, c, backgrounds);
+            const n=parseColor(next);
+            if(n&&Math.abs(n.r-c.r)<.51&&Math.abs(n.g-c.g)<.51&&Math.abs(n.b-c.b)<.51&&Math.abs(n.a-c.a)<.00001)return m;
             changed = true;
             return next;
         });
@@ -661,20 +666,46 @@
         for(const [name,m] of counts){const list=[...m].sort((a,b)=>b[1]-a[1]);if(list.length===1||list[0][1]>list[1][1])result.set(name,list[0][0]);}
         return result;
     }
-    function ruleToCss(rule,parent='',depth=0) {
+    function splitSelectors(value){
+        const result=[];let start=0,depth=0,brackets=0;
+        for(let i=0;i<value.length;i++){
+            const ch=value[i];
+            if(ch==='"'||ch==="'"){i=quotedEnd(value,i)-1;continue;}
+            if(ch==='\\'){i++;continue;}
+            if(ch==='(')depth++;else if(ch===')')depth--;
+            else if(ch==='[')brackets++;else if(ch===']')brackets--;
+            else if(ch===','&&!depth&&!brackets){result.push(value.slice(start,i).trim());start=i+1;}
+        }
+        result.push(value.slice(start).trim());return result.filter(Boolean);
+    }
+    function scopeChatSelector(selector){
+        return splitSelectors(selector).map(s=>{
+            if(/^(?:html|body|:root|:host|&)(?=$|[\s.#:[>+~])/i.test(s))return '';
+            if(/^#chat(?=$|[\s.#:[>+~])/.test(s)){
+                if(/[+~]/.test(s))return '';
+                return s;
+            }
+            // Only descend into #chat, never create root or sibling patches.
+            if(/^[>+~]/.test(s))return '';
+            return ':where(#chat) '+s;
+        }).filter(Boolean).join(',');
+    }
+    function ruleToCss(rule,parent='',depth=0,chat=false,nested=false) {
         if(depth>24)return '';
         if(typeof CSSStyleRule!=='undefined'&&rule instanceof CSSStyleRule){
             let decl='';
             const st=rule.style,selector=parent+' '+rule.selectorText,bg=declarationBackground(st,selector),masked=maskPaint(st);
             for(const [prop,value] of declarations(st)){
                 const out=convertValue(prop,value,selector,bg,masked&&/^background/.test(prop)?'accent':null);
-                if(out)decl+=prop+':'+out+' !important;';
+                if(out)decl+=prop+':'+out+(st.getPropertyPriority(prop)==='important'?' !important':'')+';';
             }
             // Native CSS nesting: retain the original parent and relative selectors.
-            const nested=rule.cssRules?Array.from(rule.cssRules).map(r=>ruleToCss(r,selector,depth+1)).join(''):'';
-            return decl||nested?rule.selectorText+'{'+decl+nested+'}':'';
+            const children=rule.cssRules?Array.from(rule.cssRules).map(r=>ruleToCss(r,selector,depth+1,chat,true)).join(''):'';
+            const outputSelector=chat&&!nested?scopeChatSelector(rule.selectorText):rule.selectorText;
+            return outputSelector&&(decl||children)?outputSelector+'{'+decl+children+'}':'';
         }
         if(typeof CSSKeyframesRule!=='undefined'&&rule instanceof CSSKeyframesRule){
+            if(chat)return '';
             let any=false,frames='';
             for(const kf of Array.from(rule.cssRules)){
                 let d='';
@@ -691,15 +722,15 @@
         // @layer is kept in place rather than flattened into a different cascade.
         if(rule.cssRules&&/^@(media|supports|layer|container|scope|starting-style)\b/i.test(rule.cssText)){
             const head=rule.cssText.slice(0,rule.cssText.indexOf('{')).trim();
-            const inner=Array.from(rule.cssRules).map(r=>ruleToCss(r,parent,depth+1)).join('');
+            const inner=Array.from(rule.cssRules).map(r=>ruleToCss(r,parent,depth+1,chat,nested)).join('');
             return inner?head+'{'+inner+'}':'';
         }
         return '';
     }
-    function sheetToCss(sheet){
+    function sheetToCss(sheet,chat=false){
         let rules;try{rules=Array.from(sheet.cssRules);}catch{return '';}
         const previous=variableHints;
-        try{variableHints=new Map();variableHints=collectVariableHints(rules);return rules.map(r=>ruleToCss(r)).join('\n');}
+        try{variableHints=new Map();variableHints=collectVariableHints(rules);return rules.map(r=>ruleToCss(r,'',0,chat)).join('\n');}
         finally{variableHints=previous;}
     }
 
@@ -775,11 +806,12 @@
         const st = document.createElement('span').style;
         st.cssText = original || '';
         let patches = 0;
-        const selector=(el.id?'#'+el.id:'')+' '+(typeof el.className==='string'?el.className.split(/\s+/).filter(Boolean).map(x=>'.'+x).join(' '):'')+' '+(el.tagName||'').toLowerCase();
+        const user=el.closest?.('.mes')?.getAttribute('is_user');
+        const selector=(el.id?'#'+el.id:'')+' '+Array.from(el.classList||[]).map(x=>'.'+x).join(' ')+' '+(el.tagName||'').toLowerCase()+(user==='true'||user==='false'?' [is_user='+user+']':'');
         const bg=declarationBackground(st,selector),masked=maskPaint(st);
         for (const [prop, value] of declarations(st)) {
             const out = convertValue(prop, value, selector, bg,masked&&/^background/.test(prop)?'accent':null);
-            if (out) { st.setProperty(prop, out, 'important'); patches++; }
+            if (out) { st.setProperty(prop,out,st.getPropertyPriority(prop)); patches++; }
         }
         const applied = patches ? st.cssText : original;
         seen.set(el, { original, applied, ver: ctxVer });
@@ -801,7 +833,7 @@
             let c = styleCache.get(st);
             const source = st.textContent;
             if (!c || c.ver !== ctxVer || c.source !== source) {
-                c = { ver: ctxVer, source, css: st.sheet ? sheetToCss(st.sheet) : '' };
+                c = { ver: ctxVer, source, css: st.sheet ? sheetToCss(st.sheet,true) : '' };
                 styleCache.set(st, c);
             }
             css += c.css + '\n';
@@ -846,6 +878,14 @@
         for (const r of records) {
             if (r.type === 'attributes') {
                 const state = seen.get(r.target);
+                if(r.attributeName!=='style'){
+                    if(r.attributeName==='id'||ctx.S.exclude.length||r.attributeName==='is_user'){
+                        if(state)state.ver=-1;
+                        r.target.querySelectorAll?.('[style]').forEach(el=>{const x=seen.get(el);if(x)x.ver=-1;});
+                        pendingNodes.add(r.target);work=true;
+                    }
+                    continue;
+                }
                 if (state && r.target.getAttribute('style') === state.applied) continue;
                 pendingNodes.add(r.target); work = true; continue;
             }
@@ -877,12 +917,12 @@
     function attachChat() {
         if (!active || !settings.chat) return;
         const chat = document.getElementById('chat');
-        if (chat === observedChat && chatObserver) return;
+        if (chat === observedChat && (chatObserver||chatHostObserver)) return;
         removeChat();
         observedChat = chat;
         if (chat) {
             chatObserver = new MutationObserver(onChatMutations);
-            chatObserver.observe(chat, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'], characterData: true });
+            chatObserver.observe(chat, { childList: true, subtree: true, attributes: true, attributeFilter: ['style','class','id','is_user'], characterData: true });
             pendingFull = true;
         }
         if (document.body) {
@@ -912,7 +952,7 @@
         let css = '';
         const targets = [['html', document.documentElement], ['body', document.body]];
         for (const [sel, el] of targets) {
-            if (!el) continue;
+            if (!el||ctx.S.exclude.some(x=>el.matches?.(x))||realImage(el)) continue;
             const col = parseColor(getComputedStyle(el).backgroundColor);
             if (!col || col.a < 0.5) continue;
             const l=rgbToLch(col).L;
@@ -1013,15 +1053,26 @@
     }
 
     // ====== применение ======
-    let customCache = null, lastSourceVars='';
-    function doApply(o = {}) {
-        // сначала убираем свой слой, чтобы прочитать оригинальные значения темы
-        document.getElementById(STYLE_ID)?.remove();
+    let customCache = null, lastSourceVars='',lastConversionKey='';
+    let applying=false;
+    function doApply(o={}){
+        if(applying)return;
+        applying=true;
+        try{
+            const oldSheets=[STYLE_ID,CHAT_STYLE_ID].map(id=>document.getElementById(id)?.sheet).filter(Boolean);
+            for(const sheet of oldSheets)sheet.disabled=true;
+            try{applyFromSource(o);}finally{for(const sheet of oldSheets)sheet.disabled=false;}
+        }catch(error){
+            console.error('[Theme Flip] apply failed; restoring original theme',error);
+            lastPlan=null;previewData=null;removeAll();updateUi();
+        }finally{applying=false;}
+    }
+    function applyFromSource(o={}){
         const cs = getComputedStyle(document.documentElement);
 
         lastSourceVars=Object.values(VARS).flat().map(name=>{const c=parseColor(cs.getPropertyValue(name));return c?name+':'+fmtRgb(c)+';':'';}).join('');
         const tint = parseColor(cs.getPropertyValue('--SmartThemeBlurTintColor'));
-        if (!tint) { removeAll(); updateUi(); return; }
+        if (!tint) { lastPlan=null;previewData=null;lastSourceVars='';removeAll();updateUi();return; }
         const baseLight=rgbToLch(tint).L>.64;
 
         lastBaseLight = baseLight;
@@ -1034,13 +1085,14 @@
 
         // для превью считаем «что будет», даже если сейчас всё выключено
         const src = baseLight ? 'light' : 'dark';
-        const pp = p || { src, target: src === 'dark' ? 'light' : 'dark' };
+        const pp = p || { src, target:src };
         ctx = { src: pp.src, target: pp.target, S: derive() };
         const S=ctx.S;
-        conversionCache.clear();
+        const nextConversionKey=JSON.stringify([ctx.src,ctx.target,S,TUNE]);
+        if(nextConversionKey!==lastConversionKey){conversionCache.clear();lastConversionKey=nextConversionKey;}
         const backgrounds=themeBackgrounds(cs,tint);
         previewData=buildPreview(cs,backgrounds);
-        if (!p) { removeAll(); updateUi(); return; }
+        if (!p) { previewData.after={...previewData.before};removeAll();updateUi();return; }
 
         // 1) переменные --SmartTheme*
         let css = ':root{';
@@ -1074,6 +1126,8 @@
         if (p.src !== p.target) css += pageBgCss(tint);
 
         setStyle(STYLE_ID, css);
+        const newSheet=document.getElementById(STYLE_ID)?.sheet;if(newSheet)newSheet.disabled=false;
+        const chatSheet=document.getElementById(CHAT_STYLE_ID)?.sheet;if(chatSheet)chatSheet.disabled=false;
         ensureChatOrder();
         active = true;
 
@@ -1091,22 +1145,20 @@
     }
 
     // плавный переход: View Transitions API, а если его нет — transition на всё
-    function transition(fn) {
-        const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        if (reduce) { fn(); return; }
-        if (typeof document.startViewTransition === 'function') {
-            try { document.startViewTransition(fn); return; } catch { /* fallthrough */ }
+    let transitionToken=0;
+    function transition(fn){
+        const token=++transitionToken,run=()=>{if(token===transitionToken)fn();};
+        const reduce=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        if(!reduce&&typeof document.startViewTransition==='function'){
+            try{const tr=document.startViewTransition(run);tr.finished?.catch(()=>{});tr.ready?.catch(()=>{});tr.updateCallbackDone?.catch(()=>{});return;}catch{}
         }
-        const root = document.documentElement;
-        root.classList.add('tf-anim');
-        fn();
-        setTimeout(() => root.classList.remove('tf-anim'), 700);
+        run();
     }
 
     function refresh({ animate = false, live = false } = {}) {
         if (!live) { clearTimeout(liveTimer); liveTimer = null; }
         const run = () => doApply({ live, force: !live && !animate });
-        if (animate) transition(run); else run();
+        if (animate) transition(run); else {transitionToken++;run();}
     }
 
     function refreshLive() {      // для ползунков: без анимации, с задержкой
@@ -1250,7 +1302,7 @@
         const sample=id=>`<div class="tf-pv" id="${id}"><span class="tf-pvl">${id.endsWith('before')?t('before'):t('after')}</span><div class="tf-b tf-bu">${t('sQuote')}</div><div class="tf-b tf-bb"><em>${t('sItalic')}</em>${t('sRest')}</div><div class="tf-pv-compose" aria-hidden="true"><span></span><i class="fa-solid fa-paper-plane"></i></div></div>`;
         const tabs=ATELIER_TABS.map((key,i)=>`<button type="button" id="tf_tab_${key}" role="tab" aria-controls="tf_panel_${key}" aria-selected="${i===0}" tabindex="${i===0?0:-1}" data-tab="${key}" class="tf-tab${i===0?' tf-on':''}"><i class="fa-solid ${['fa-sliders','fa-palette','fa-gear'][i]}" aria-hidden="true"></i><span>${t(['tabStudio','tabPalettes','tabSettings'][i])}</span></button>`).join('');
         return `<div class="tf-shell" id="tf_advanced">
-          <div class="tf-masthead"><div class="tf-brand-mark" aria-hidden="true"><i class="fa-solid fa-circle-half-stroke"></i></div><div class="tf-brand"><strong>Theme Flip</strong><span> A T E L I E R </span></div><span class="tf-version">1.2</span></div>
+          <div class="tf-masthead"><div class="tf-brand-mark" aria-hidden="true"><i class="fa-solid fa-circle-half-stroke"></i></div><div class="tf-brand"><strong>Theme Flip</strong><span> A T E L I E R </span></div><span class="tf-version">1.2.1</span></div>
           <div class="tf-status" id="tf_status" role="status">${t('atelierStatus')}</div>
           <div class="tf-tabs" id="tf_tabs" role="tablist" aria-label="Theme Flip">${tabs}</div>
           <section class="tf-panel" id="tf_panel_studio" role="tabpanel" aria-labelledby="tf_tab_studio">
@@ -1271,7 +1323,7 @@
             <div class="tf-card"><div class="tf-h"><b>${t('atelierTiming')}</b></div><div class="tf-pills" id="tf_auto_pills"><button type="button" class="tf-pill" data-auto="off">${t('manual')}</button><button type="button" class="tf-pill" data-auto="system">${t('system')}</button><button type="button" class="tf-pill" data-auto="time">${t('time')}</button></div><div class="tf-time-row" id="tf_time_row" hidden><span>${t('lightFromTo')}</span><input type="time" id="tf_from" class="text_pole" aria-label="${t('lightFromTo')} 1"><input type="time" id="tf_to" class="text_pole" aria-label="${t('lightFromTo')} 2"></div></div>
             <div class="tf-card"><div class="tf-h"><b>${t('atelierScope')}</b></div><label class="tf-setting"><span>${t('invert')}</span><input type="checkbox" id="tf_invert"></label><label class="tf-setting"><span>${t('chat')}<small>${t('chatHint')}</small></span><input type="checkbox" id="tf_chat"></label><label class="tf-control"><b>${t('exclude')}</b><input id="tf_exclude" class="text_pole" type="text" maxlength="1600" placeholder="#my_panel, .my_widget"><small>${t('excludeHint')}</small></label></div>
             <div class="tf-card"><b>${t('atelierReset')}</b><small>${t('atelierResetHint')}</small><button type="button" id="tf_reset" class="tf-action"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> ${t('reset')}</button></div>
-            <div class="tf-footer">${t('atelierVersion')} · v1.2.0</div>
+            <div class="tf-footer">${t('atelierVersion')} · v1.2.1</div>
           </section>
         </div>`;
     }
@@ -1545,7 +1597,7 @@
     function backupPayload(){return {themeFlip:3,kind:'backup',settings:sanitizeSettings(settings),enabled:!!enabled,presets:loadPresets()};}
     function exportBackup(){downloadText(JSON.stringify(backupPayload(),null,2),'theme-flip-backup.json','application/json');}
     function cssSnapshot(source,overlay,vars,full){
-        const header='/* Theme Flip 1.2 — '+(full?'source Custom CSS + color layer':'color overlay')+'. Chat content excluded. */\n';
+        const header='/* Theme Flip 1.2.1 — '+(full?'source Custom CSS + color layer':'color overlay')+'. Chat content excluded. */\n';
         const clean=String(source||'').trim();
         if(!full)return header+String(overlay||'').trim()+'\n';
         // @import rules must stay at the start; append the base variables after the source.
@@ -1554,7 +1606,7 @@
     }
     function exportCss(full){
         if(full&&!window.confirm(t('prCssConfirm')))return;
-        clearTimeout(liveTimer);liveTimer=null;
+        clearTimeout(liveTimer);liveTimer=null;transitionToken++;
         doApply({force:true});
         const layer=document.getElementById(STYLE_ID)?.textContent||'';
         if(!full&&!layer.trim()){notify('warning',t('prCssEmpty'));return;}
@@ -1591,7 +1643,7 @@
 
     function setupAuto() {
         clearTimeout(autoTimer); autoTimer = null;
-        if (mq) { mq.removeEventListener?.('change', onSystemChange); mq = null; }
+        if(mq){if(mq.removeEventListener)mq.removeEventListener('change',onSystemChange);else mq.removeListener?.(onSystemChange);mq=null;}
         if (settings.auto === 'time') {
             const tick = () => {
                 if (settings.auto !== 'time') return;
@@ -1603,7 +1655,7 @@
             autoTimer = setTimeout(tick, 60000 - now.getSeconds() * 1000 - now.getMilliseconds() + 50);
         } else if (settings.auto === 'system' && window.matchMedia) {
             mq = window.matchMedia('(prefers-color-scheme: light)');
-            mq.addEventListener?.('change', onSystemChange);
+            if(mq.addEventListener)mq.addEventListener('change',onSystemChange);else mq.addListener?.(onSystemChange);
         }
     }
 
@@ -1614,6 +1666,9 @@
     }
 
     function watch() {
+        let uiTimer=null;
+        const checkUi=()=>{if(document.getElementById('theme_flip_settings')&&document.getElementById('theme_flip_button'))return;if(uiTimer)return;uiTimer=setTimeout(()=>{uiTimer=null;addButton();buildPanel();},100);};
+        if(document.body)new MutationObserver(checkUi).observe(document.body,{childList:true,subtree:true});
         new MutationObserver(scheduleFull)
             .observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
         let custom = null, observer = null;
@@ -1651,5 +1706,5 @@
     }, 500);
 
     // для отладки из консоли браузера
-    window.themeFlip = { refresh, TUNE, colorMath:{rgbToLch,lchToRgb,contrast,gamutMap}, get settings() { return settings; }, importText, loadPresets, chatStats: () => ({ colored: colored.size, queued: pendingNodes.size }) };
+    window.themeFlip = { __atelier:true, refresh, TUNE, colorMath:{rgbToLch,lchToRgb,contrast,gamutMap}, get settings() { return settings; }, importText, loadPresets, chatStats: () => ({ colored: colored.size, queued: pendingNodes.size }) };
 })();

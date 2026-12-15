@@ -1,7 +1,6 @@
 /* Theme Flip Atelier 1.0 — entirely scoped to its own drawer. */
 #theme_flip_button{cursor:pointer}
 ::view-transition-old(root),::view-transition-new(root){animation-duration:.45s}
-html.tf-anim *,html.tf-anim *::before,html.tf-anim *::after{transition:background-color .45s ease,color .45s ease,border-color .45s ease,fill .45s ease,stroke .45s ease,box-shadow .45s ease,outline-color .45s ease!important}
 #theme_flip_settings{
  --tf-fg:var(--SmartThemeBodyColor,#ddd);--tf-acc:var(--SmartThemeQuoteColor,#e8a);--tf-line:var(--SmartThemeBorderColor,rgba(128,128,128,.45));
  --tf-card:rgba(128,128,128,.08);--tf-card2:rgba(128,128,128,.17);--tf-selected:rgba(128,128,128,.24);

@@ -168,3 +168,7 @@ Save up to 100 looks, search by name or bound theme, mark favorites, rename, dup
 ### Artistic CSS compatibility (1.2.0)
 
 Balanced CSS value scanning protects URLs, data URIs, strings, geometry, unknown functions and relative color expressions. Literal colors in gradients, color-mix(), light-dark(), border-image gradients, SVG paint properties and mask paint can be transformed. Custom variables use semantic names and inferred declaration/alias roles; nested rules and grouping rules remain nested, and keyframe geometry stays intact. The native Custom CSS editor input triggers refresh. External raster pixels, embedded SVG data, external stylesheets and arbitrary CSSOM changes are not rewritten; mixed-role variables, cascade layers and complex expressions remain best-effort. The color overlay never edits source CSS. Tests are static/logic fixtures, not a live-browser render.
+
+### Audit patch (1.2.1)
+
+Generated theme/chat sheets are disabled during original-color reads; the source cascade and inline priorities are retained. Generated chat overrides are scoped to #chat where possible, and chat keyframes/root selectors are skipped. Zero palette strength is a no-op; identical CSS colors are not rewritten. Removed the global fallback transition, fixed stale preview/state and observer behavior, and guarded duplicate initialization. Browser smoke testing is still needed before 2.0.
