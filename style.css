@@ -1,338 +1,124 @@
-#theme_flip_button {
-    cursor: pointer;
+/* Theme Flip Atelier 1.0 — entirely scoped to its own drawer. */
+#theme_flip_button{cursor:pointer}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.45s}
+html.tf-anim *,html.tf-anim *::before,html.tf-anim *::after{transition:background-color .45s ease,color .45s ease,border-color .45s ease,fill .45s ease,stroke .45s ease,box-shadow .45s ease,outline-color .45s ease!important}
+#theme_flip_settings{
+ --tf-fg:var(--SmartThemeBodyColor,#ddd);--tf-acc:var(--SmartThemeQuoteColor,#e8a);--tf-line:var(--SmartThemeBorderColor,rgba(128,128,128,.45));
+ --tf-card:rgba(128,128,128,.08);--tf-card2:rgba(128,128,128,.17);--tf-selected:rgba(128,128,128,.24);
+ --tf-card:color-mix(in srgb,var(--tf-fg) 6%,transparent);--tf-card2:color-mix(in srgb,var(--tf-fg) 12%,transparent);--tf-selected:color-mix(in srgb,var(--tf-acc) 20%,transparent);
+ min-width:0;
 }
-
-/* плавный переход между темами */
-::view-transition-old(root),
-::view-transition-new(root) {
-    animation-duration: 0.45s;
+#theme_flip_settings .tf-shell{display:flex;flex-direction:column;gap:8px;padding:8px 2px 6px;min-width:0;color:var(--tf-fg);font-family:inherit;font-size:13px;line-height:1.35}
+#theme_flip_settings .tf-shell *,#theme_flip_settings .tf-shell *::before,#theme_flip_settings .tf-shell *::after{box-sizing:border-box}
+#theme_flip_settings .tf-shell [hidden]{display:none!important}
+#theme_flip_settings .tf-shell button{font:inherit;color:inherit;cursor:pointer;text-transform:none;letter-spacing:normal;min-width:0;box-shadow:none}
+#theme_flip_settings .tf-shell button:disabled{opacity:.45;cursor:default}
+#theme_flip_settings .tf-shell :is(button,input,summary):focus-visible{outline:2px solid var(--tf-acc);outline-offset:2px}
+#theme_flip_settings .tf-masthead{display:flex;align-items:center;gap:10px;padding:4px 3px}
+#theme_flip_settings .tf-brand-mark{display:grid;place-items:center;flex:none;width:38px;height:38px;border:1px solid var(--tf-line);border-radius:11px;color:var(--tf-acc);background:var(--tf-card);font-size:21px}
+#theme_flip_settings .tf-brand{display:flex;flex-direction:column;min-width:0;flex:1}
+#theme_flip_settings .tf-brand strong{font-family:Georgia,serif;font-size:22px;font-weight:600;line-height:1.05;letter-spacing:-.02em}
+#theme_flip_settings .tf-brand span{font-size:9px;letter-spacing:.13em;opacity:.72;margin-top:3px}
+#theme_flip_settings .tf-version{font-size:11px;font-variant-numeric:tabular-nums;opacity:.7}
+#theme_flip_settings .tf-status{display:flex;align-items:center;gap:6px;padding:0 4px 2px;font-size:11px;opacity:.78}
+#theme_flip_settings .tf-status::before{content:"";width:6px;height:6px;flex:none;border-radius:50%;background:currentColor;opacity:.65}
+#theme_flip_settings .tf-status.tf-live::before{background:var(--tf-acc);opacity:1}
+#theme_flip_settings .tf-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:3px;border:1px solid var(--tf-line);border-radius:10px;background:var(--tf-card)}
+#theme_flip_settings .tf-tab{display:flex;align-items:center;justify-content:center;gap:5px;border:1px solid transparent;border-radius:7px;background:none;padding:8px 3px;min-height:36px;font-size:12px!important;opacity:.72}
+#theme_flip_settings .tf-tab.tf-on{background:var(--tf-selected);border-color:var(--tf-acc);opacity:1;font-weight:700}
+#theme_flip_settings .tf-panel{display:flex;flex-direction:column;gap:8px;min-width:0}
+#theme_flip_settings .tf-seg{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#theme_flip_settings .tf-segbtn,#theme_flip_settings .tf-pill{border:1px solid var(--tf-line);border-radius:8px;background:var(--tf-card);min-height:38px;padding:6px;font-weight:600!important}
+#theme_flip_settings .tf-segbtn.tf-on,#theme_flip_settings .tf-pill.tf-on{background:var(--tf-selected);border-color:var(--tf-acc)}
+#theme_flip_settings .tf-preview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--tf-line);border-radius:11px;overflow:hidden;min-height:128px}
+#theme_flip_settings .tf-pv{display:flex;flex-direction:column;gap:6px;min-width:0;padding:8px;background:var(--pv-bg,#222);color:var(--pv-text,#eee);overflow-wrap:anywhere;transition:background-color .18s,color .18s}
+#theme_flip_settings .tf-pvl{font-size:9px;font-weight:700;letter-spacing:.11em;opacity:.8}
+#theme_flip_settings .tf-b{border-radius:7px;padding:6px 7px;font-size:11px;line-height:1.35;max-width:95%;transition:background-color .18s,color .18s}
+#theme_flip_settings .tf-bu{background:var(--pv-user,#333);color:var(--pv-quote,#e8a);align-self:flex-end}
+#theme_flip_settings .tf-bb{background:var(--pv-bot,#2a2a2a);color:var(--pv-text,#eee);align-self:flex-start}
+#theme_flip_settings .tf-bb em{color:var(--pv-em,#ccc)}
+#theme_flip_settings .tf-pv-compose{display:flex;align-items:center;justify-content:space-between;margin-top:auto;border:1px solid currentColor;border-radius:5px;opacity:.65;padding:4px 6px;font-size:9px;min-height:18px}
+#theme_flip_settings .tf-pv-compose span{width:50%;height:2px;background:currentColor;opacity:.45;border-radius:2px}
+#theme_flip_settings .tf-card{display:flex;flex-direction:column;gap:8px;border:1px solid var(--tf-line);border-radius:10px;padding:10px;background:var(--tf-card);min-width:0}
+#theme_flip_settings .tf-h{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+#theme_flip_settings .tf-h>span:first-child,#theme_flip_settings .tf-h>b{min-width:0;overflow-wrap:anywhere}
+#theme_flip_settings .tf-h output{white-space:nowrap;flex:none;opacity:.82;font-size:11px;font-variant-numeric:tabular-nums}
+#theme_flip_settings .tf-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px 12px}
+#theme_flip_settings .tf-control{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px}
+#theme_flip_settings .tf-fold summary,#theme_flip_settings .tf-role-section summary{cursor:pointer;font-weight:600;min-height:26px;padding:4px 0}
+#theme_flip_settings .tf-fold[open] summary{margin-bottom:8px}
+#theme_flip_settings .tf-range{appearance:none;-webkit-appearance:none;display:block;width:100%;height:9px;min-height:0;border:1px solid var(--tf-line);border-radius:99px;margin:9px 0;cursor:pointer;touch-action:pan-y}
+#theme_flip_settings .tf-range::-webkit-slider-thumb{-webkit-appearance:none;width:19px;height:19px;border-radius:50%;background:var(--tf-fg);border:2px solid var(--SmartThemeBlurTintColor,#222);box-shadow:0 0 0 1px var(--tf-line)}
+#theme_flip_settings .tf-range::-moz-range-thumb{width:17px;height:17px;border-radius:50%;background:var(--tf-fg);border:2px solid var(--SmartThemeBlurTintColor,#222)}
+#theme_flip_settings .tf-r-sat{background:linear-gradient(90deg,#888,var(--tf-acc))}
+#theme_flip_settings .tf-r-bg{background:linear-gradient(90deg,#252525,#eee)}
+#theme_flip_settings .tf-r-temp{background:linear-gradient(90deg,#759aca,#b9b8b2,#d7a073)}
+#theme_flip_settings .tf-r-tint{background:linear-gradient(90deg,#888,var(--tf-tint,#8ec2f2))}
+#theme_flip_settings .tf-sws{display:flex;flex-wrap:wrap;gap:7px}
+#theme_flip_settings .tf-sw{position:relative;display:grid;place-items:center;width:30px;height:30px;flex:none;padding:0;border:1px solid var(--tf-line);border-radius:50%;background-clip:padding-box}
+#theme_flip_settings .tf-sw.tf-on{outline:2px solid var(--tf-fg);outline-offset:2px}
+#theme_flip_settings .tf-off{background:var(--tf-card2)}
+#theme_flip_settings .tf-custom{background:conic-gradient(#f66,#fc6,#6f9,#6cf,#96f,#f6c,#f66);overflow:hidden}
+#theme_flip_settings .tf-custom input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+#theme_flip_settings .tf-action{display:flex;align-items:center;justify-content:center;gap:6px;padding:7px 10px;min-height:38px;border:1px solid var(--tf-line);border-radius:8px;background:var(--tf-card2);font-weight:600!important}
+#theme_flip_settings .tf-primary{border-color:var(--tf-acc);background:var(--tf-selected)}
+#theme_flip_settings .tf-link{border:0;background:none;color:var(--tf-acc)!important;font-size:11px!important;text-decoration:underline;text-underline-offset:2px;padding:4px}
+#theme_flip_settings .tf-palette-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#theme_flip_settings .tf-palette{display:grid;gap:5px;padding:6px;border:1px solid var(--tf-line);border-radius:8px;background:var(--tf-card);text-align:left}
+#theme_flip_settings .tf-palette.tf-on{border-color:var(--tf-acc);background:var(--tf-selected)}
+#theme_flip_settings .tf-palette-strip{display:flex;height:23px;border-radius:5px;overflow:hidden}
+#theme_flip_settings .tf-palette-strip i{flex:1}
+#theme_flip_settings .tf-palette-label{display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:11px;overflow-wrap:anywhere}
+#theme_flip_settings .tf-palette-label i{visibility:hidden;font-size:10px}
+#theme_flip_settings .tf-palette.tf-on .tf-palette-label i{visibility:visible}
+#theme_flip_settings .tf-current{font-size:11px;opacity:.8}
+#theme_flip_settings .tf-role,#theme_flip_settings .tf-role-head{display:grid;grid-template-columns:minmax(0,1fr) 30px 35px 30px;gap:5px;align-items:center;min-height:34px}
+#theme_flip_settings .tf-role-head{min-height:16px;text-align:center;opacity:.65;font-size:10px}
+#theme_flip_settings .tf-role-name{overflow-wrap:anywhere;font-size:12px}
+#theme_flip_settings .tf-role-section{border-top:1px solid var(--tf-line)}
+#theme_flip_settings .tf-role-section summary{font-size:12px}
+#theme_flip_settings .tf-role-section summary span{float:right;opacity:.65;font-size:11px}
+#theme_flip_settings .tf-role-check{position:relative;display:grid;place-items:center;width:30px;height:30px;border:1px solid var(--tf-line);border-radius:7px;background:var(--tf-card);cursor:pointer}
+#theme_flip_settings .tf-role-check input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+#theme_flip_settings .tf-role-check i{opacity:.4;font-size:12px;pointer-events:none}
+#theme_flip_settings .tf-role-check input:checked+i{opacity:1;color:var(--tf-acc)}
+#theme_flip_settings .tf-role-check:focus-within{outline:2px solid var(--tf-acc);outline-offset:1px}
+#theme_flip_settings .tf-colorbtn{appearance:none;-webkit-appearance:none;display:block;width:35px;height:30px;padding:2px;border:1px solid var(--tf-line);border-radius:7px;background:transparent;cursor:pointer}
+#theme_flip_settings .tf-colorbtn::-webkit-color-swatch{border:0;border-radius:4px}
+#theme_flip_settings .tf-colorbtn::-webkit-color-swatch-wrapper{padding:0}
+#theme_flip_settings .tf-colorbtn::-moz-color-swatch{border:0;border-radius:4px}
+#theme_flip_settings .tf-role input:disabled{opacity:.45;cursor:not-allowed}
+#theme_flip_settings .tf-save-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+#theme_flip_settings .tf-shell .text_pole{min-width:0;width:100%;margin:0;box-sizing:border-box;font:inherit}
+#theme_flip_settings .tf-chips{display:flex;flex-direction:column;gap:4px;max-height:210px;overflow:auto;overscroll-behavior:contain}
+#theme_flip_settings .tf-chip{display:flex;align-items:center;gap:3px;min-width:0;border:1px solid var(--tf-line);border-radius:7px;background:var(--tf-card);padding:3px}
+#theme_flip_settings .tf-chip-apply{display:flex;align-items:center;gap:6px;flex:1;min-width:0;border:0;background:none;padding:5px;text-align:left}
+#theme_flip_settings .tf-chip-apply span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#theme_flip_settings .tf-dot{width:12px;height:12px;flex:none;border-radius:50%;border:1px solid var(--tf-line);background:var(--tf-card2)}
+#theme_flip_settings .tf-x{display:grid;place-items:center;min-width:30px!important;min-height:30px;border:0;border-radius:5px;background:none;opacity:.65;font-size:18px!important}
+#theme_flip_settings .tf-chip:hover,#theme_flip_settings .tf-x:hover{background:var(--tf-card2)}
+#theme_flip_settings .tf-empty{padding:8px 0;text-align:center;opacity:.7}
+#theme_flip_settings .tf-actions,#theme_flip_settings .tf-pills{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#theme_flip_settings .tf-pills{grid-template-columns:repeat(3,minmax(0,1fr))}
+#theme_flip_settings .tf-pill{font-size:11px!important;overflow-wrap:anywhere}
+#theme_flip_settings .tf-time-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#theme_flip_settings .tf-time-row>span{grid-column:1/-1;font-size:11px}
+#theme_flip_settings .tf-setting{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:38px;font-size:12px}
+#theme_flip_settings .tf-setting>span{min-width:0;overflow-wrap:anywhere}
+#theme_flip_settings .tf-setting input{flex:none;accent-color:var(--tf-acc)}
+#theme_flip_settings .tf-setting small{display:block;margin-top:3px}
+#theme_flip_settings small{font-size:11px;opacity:.8;line-height:1.4;overflow-wrap:anywhere}
+#theme_flip_settings .tf-footer{text-align:center;font-size:10px;opacity:.65;padding:2px}
+@media(max-width:600px){
+ #theme_flip_settings .tf-shell{padding:6px 0;gap:7px}
+ #theme_flip_settings .tf-card{padding:8px}
+ #theme_flip_settings .tf-tab,#theme_flip_settings .tf-action,#theme_flip_settings .tf-segbtn,#theme_flip_settings .tf-pill{min-height:42px}
+ #theme_flip_settings .tf-sw{width:34px;height:34px}
+ #theme_flip_settings .tf-role,#theme_flip_settings .tf-role-head{grid-template-columns:minmax(0,1fr) 34px 38px 34px}
+ #theme_flip_settings .tf-role-check{width:34px;height:34px}
+ #theme_flip_settings .tf-colorbtn{width:38px;height:34px}
+ #theme_flip_settings .tf-x{min-width:38px!important;min-height:38px}
+ #theme_flip_settings .tf-pv{padding:6px}
 }
-
-/* запасной вариант, если View Transitions недоступны */
-html.tf-anim *,
-html.tf-anim *::before,
-html.tf-anim *::after {
-    transition:
-        background-color 0.45s ease,
-        color 0.45s ease,
-        border-color 0.45s ease,
-        fill 0.45s ease,
-        stroke 0.45s ease,
-        box-shadow 0.45s ease,
-        outline-color 0.45s ease !important;
-}
-
-/* ===== панель настроек: цвета берутся из текущей темы Таверны ===== */
-#theme_flip_settings {
-    --tf-fg: var(--SmartThemeBodyColor, #ddd);
-    --tf-acc: var(--SmartThemeQuoteColor, #e8a);
-    --tf-line: var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.4));
-    --tf-card: color-mix(in srgb, var(--tf-fg) 7%, transparent);
-    --tf-card2: color-mix(in srgb, var(--tf-fg) 14%, transparent);
-}
-
-#theme_flip_settings .tf-root {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    padding: 6px 2px 4px;
-}
-
-#theme_flip_settings button {
-    font: inherit;
-    color: inherit;
-    cursor: pointer;
-}
-
-/* переключатель Светлая / Тёмная */
-#theme_flip_settings .tf-seg {
-    display: flex;
-    padding: 4px;
-    gap: 4px;
-    background: var(--tf-card);
-    border: 1px solid var(--tf-line);
-    border-radius: 999px;
-}
-
-#theme_flip_settings .tf-segbtn {
-    flex: 1;
-    height: 38px;
-    border: 0;
-    border-radius: 999px;
-    background: none;
-    font-weight: 700;
-    opacity: 0.75;
-    transition: background-color 0.25s, opacity 0.25s;
-}
-
-#theme_flip_settings .tf-segbtn.tf-on {
-    background: color-mix(in srgb, var(--tf-acc) 30%, transparent);
-    box-shadow: inset 0 0 0 1px var(--tf-acc);
-    opacity: 1;
-}
-
-/* превью до / после */
-#theme_flip_settings .tf-preview {
-    display: flex;
-    height: 148px;
-    border: 1px solid var(--tf-line);
-    border-radius: 18px;
-    overflow: hidden;
-}
-
-#theme_flip_settings .tf-pv {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 10px 12px;
-    background: var(--pv-bg, #222);
-    color: var(--pv-text, #eee);
-    transition: background-color 0.35s, color 0.35s;
-}
-
-#theme_flip_settings .tf-pvl {
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 0.1em;
-    opacity: 0.6;
-}
-
-#theme_flip_settings .tf-b {
-    padding: 7px 11px;
-    border-radius: 14px;
-    font-size: 13px;
-    transition: background-color 0.35s, color 0.35s;
-}
-
-#theme_flip_settings .tf-bu {
-    background: var(--pv-user, #333);
-    color: var(--pv-quote, #e8a);
-}
-
-#theme_flip_settings .tf-bb {
-    background: var(--pv-bot, #2a2a2a);
-    align-self: flex-end;
-}
-
-#theme_flip_settings .tf-bb em {
-    color: var(--pv-em, #ccc);
-}
-
-/* блоки */
-#theme_flip_settings .tf-group {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-#theme_flip_settings .tf-h {
-    display: flex;
-    justify-content: space-between;
-    font-weight: 700;
-}
-
-#theme_flip_settings .tf-h span:last-child {
-    opacity: 0.7;
-    font-weight: 600;
-}
-
-#theme_flip_settings .tf-line {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-}
-
-/* ползунки с цветными дорожками */
-#theme_flip_settings .tf-range {
-    -webkit-appearance: none;
-    appearance: none;
-    width: 100%;
-    height: 12px;
-    margin: 4px 0;
-    border-radius: 6px;
-    border: 1px solid var(--tf-line);
-    outline: none;
-}
-
-#theme_flip_settings .tf-range::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    background: var(--tf-fg);
-    border: 3px solid var(--SmartThemeBlurTintColor, #222);
-    box-shadow: 0 0 0 1px var(--tf-line), 0 2px 6px rgba(0, 0, 0, 0.35);
-    cursor: pointer;
-}
-
-#theme_flip_settings .tf-range::-moz-range-thumb {
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: var(--tf-fg);
-    border: 3px solid var(--SmartThemeBlurTintColor, #222);
-    box-shadow: 0 0 0 1px var(--tf-line);
-    cursor: pointer;
-}
-
-#theme_flip_settings .tf-r-hue {
-    background: linear-gradient(90deg, #ff6b6b, #ffd36b, #6bff8e, #6bd3ff, #a36bff, #ff6bd3, #ff6b6b);
-}
-
-#theme_flip_settings .tf-r-sat {
-    background: linear-gradient(90deg, #8a8a8a, var(--tf-acc));
-}
-
-#theme_flip_settings .tf-r-bg {
-    background: linear-gradient(90deg, #1c1c1c, #f5f5f5);
-}
-
-#theme_flip_settings .tf-r-tint {
-    background: linear-gradient(90deg, color-mix(in srgb, var(--tf-fg) 18%, transparent), var(--tf-tint, #8ec2f2));
-}
-
-/* кружки тинта */
-#theme_flip_settings .tf-sws {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-}
-
-#theme_flip_settings .tf-sw {
-    position: relative;
-    width: 34px;
-    height: 34px;
-    padding: 0;
-    border-radius: 50%;
-    border: 2px solid var(--tf-line);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    background-clip: padding-box;
-}
-
-#theme_flip_settings .tf-sw.tf-on {
-    outline: 2px solid var(--tf-fg);
-    outline-offset: 2px;
-}
-
-#theme_flip_settings .tf-off {
-    background: var(--tf-card);
-    opacity: 0.85;
-}
-
-#theme_flip_settings .tf-custom {
-    background: conic-gradient(#f66, #fc6, #6f9, #6cf, #96f, #f6c, #f66);
-    overflow: hidden;
-}
-
-#theme_flip_settings .tf-custom input {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    opacity: 0;
-    cursor: pointer;
-}
-
-#theme_flip_settings .tf-colorbtn {
-    width: 52px;
-    height: 30px;
-    padding: 0;
-    border: 1px solid var(--tf-line);
-    border-radius: 8px;
-    background: none;
-    cursor: pointer;
-}
-
-/* авто-режим */
-#theme_flip_settings .tf-pills {
-    display: flex;
-    gap: 6px;
-}
-
-#theme_flip_settings .tf-pill {
-    flex: 1;
-    height: 38px;
-    border-radius: 999px;
-    border: 1px solid var(--tf-line);
-    background: none;
-    font-weight: 600;
-}
-
-#theme_flip_settings .tf-pill.tf-on {
-    background: color-mix(in srgb, var(--tf-acc) 28%, transparent);
-    border-color: var(--tf-acc);
-}
-
-/* пресеты */
-#theme_flip_settings .tf-line .text_pole {
-    flex: 1;
-    min-width: 0;
-}
-
-#theme_flip_settings .tf-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-}
-
-#theme_flip_settings .tf-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 5px 8px 5px 10px;
-    border: 1px solid var(--tf-line);
-    border-radius: 999px;
-    background: var(--tf-card);
-    cursor: pointer;
-    font-size: 13px;
-    max-width: 100%;
-}
-
-#theme_flip_settings .tf-chip:hover {
-    background: var(--tf-card2);
-}
-
-#theme_flip_settings .tf-chip span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-#theme_flip_settings .tf-dot {
-    flex: none;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    border: 1px solid var(--tf-line);
-    background: var(--tf-card2);
-}
-
-#theme_flip_settings .tf-x {
-    flex: none;
-    opacity: 0.5;
-    font-size: 11px;
-    padding: 0 2px;
-}
-
-#theme_flip_settings .tf-x:hover {
-    opacity: 1;
-}
-
-/* Compact advanced color studio, isolated to Theme Flip. */
-#theme_flip_settings .tf-advanced {border:1px solid var(--tf-line);border-radius:12px;padding:8px 10px;min-width:0;}
-#theme_flip_settings .tf-advanced summary {cursor:pointer;font-weight:700;padding:5px 0;}
-#theme_flip_settings .tf-advanced-body {display:flex;flex-direction:column;gap:12px;padding-top:8px;}
-#theme_flip_settings .tf-palette-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:6px;}
-#theme_flip_settings .tf-palette {border:1px solid var(--tf-line);background:var(--tf-card);border-radius:8px;padding:5px;min-width:0;display:grid;gap:4px;text-align:left;}
-#theme_flip_settings .tf-palette-strip {display:flex;height:16px;border-radius:4px;overflow:hidden;}
-#theme_flip_settings .tf-palette-strip i {flex:1;}
-#theme_flip_settings .tf-role {display:grid;grid-template-columns:minmax(0,1fr) 22px 36px 22px;gap:6px;align-items:center;min-height:32px;}
-#theme_flip_settings .tf-role-head {grid-template-columns:minmax(0,1fr) 58px 0 42px;font-size:11px;overflow-wrap:anywhere;}
-#theme_flip_settings .tf-role .tf-colorbtn {width:36px;height:26px;}
-#theme_flip_settings .tf-role input:disabled {opacity:.4;cursor:not-allowed;}
-#theme_flip_settings .tf-advanced small {opacity:.8;}
-#theme_flip_settings .tf-advanced #tf_exclude {width:100%;min-width:0;box-sizing:border-box;}
+@media(max-width:340px){#theme_flip_settings .tf-tab i{display:none}#theme_flip_settings .tf-palette-strip{height:20px}#theme_flip_settings .tf-preview{min-height:110px}}
+@media(prefers-reduced-motion:reduce){#theme_flip_settings .tf-shell *{transition:none!important;animation:none!important}}

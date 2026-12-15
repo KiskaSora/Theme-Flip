@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.9.0-9a8cff">
+  <img alt="version" src="https://img.shields.io/badge/version-1.0.0-9a8cff">
   <img alt="SillyTavern" src="https://img.shields.io/badge/SillyTavern-1.19%2B-7fd6c2">
   <img alt="storage" src="https://img.shields.io/badge/storage-browser%20only-ffd37a">
   <img alt="network" src="https://img.shields.io/badge/network-none-ff7aa8">
@@ -156,3 +156,7 @@ OKLCH mapping preserves hue and compresses chroma to sRGB. Contrast targets (4.5
 ### Advanced color studio (0.9.0)
 
 Eight built-in palettes, inversion strength, cool/warm temperature, contrast (0 disables adjustment; 50 targets 4.5:1 text, 100 targets 7:1), per-role hue/chroma controls, and locks. Role colors preserve lightness structure and are not exact pixel replacements. Locks skip direct transformations; inherited CSS may still change. Exclusions accept literal IDs/classes and restore known ST variables in those subtrees; arbitrary selectors and external stylesheet inheritance are not isolated. Presets with advanced settings export as format 2, while older presets remain readable. Default settings retain the 0.8 engine.
+
+### Atelier (1.0.0)
+
+The settings drawer is now a compact, responsive three-tab studio: **Studio** (live comparison and basic controls, with advanced sliders folded away), **Palettes** (eight palettes, grouped element editor, and saved looks), and **Settings** (automatic switching, processing scope, and reset). Tabs support keyboard navigation; the interface inherits theme colors and uses no additional network assets. The color engine and preset format are unchanged.

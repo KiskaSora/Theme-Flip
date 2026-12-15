@@ -1,5 +1,5 @@
 /*
- * Theme Flip v0.9.0
+ * Theme Flip v1.0.0
  * Кнопка в меню волшебной палочки + панель в настройках расширений.
  *
  *  • тёмная ⇄ светлая с сохранением оттенка (в обе стороны)
@@ -37,6 +37,13 @@
             myTheme: 'Моя тема', badFile: 'Не получилось прочитать файл',
             noPresets: 'В файле нет подходящих пресетов',
             imported: n => `Импортировано пресетов: ${n}`,
+            tabStudio:'Студия',tabPalettes:'Палитры',tabSettings:'Настройки',atelierStatus:'Исходная тема',atelierActive:'Обработка включена',
+            atelierAuto:'Авто',atelierPreview:'Сравнение',atelierTune:'Тонкая настройка',atelierSave:'Сохранить текущий образ',
+            atelierSaved:'Пресет сохранён',atelierEmpty:'Здесь появятся твои сохранённые образы',atelierReset:'Сбросить оформление',
+            atelierResetHint:'Вернуть оригинальные цвета. Пресеты сохранятся.',atelierResetConfirm:'Сбросить текущие настройки Theme Flip? Пресеты останутся.',
+            atelierRoles:'Редактор элементов',atelierRoleHint:'Включи свой оттенок или зафиксируй исходный цвет.',atelierManage:'Сохранённые образы',
+            atelierCurrent:'Текущий образ',atelierCustom:'Своя палитра',atelierNative:'Без палитры',atelierMore:'Дополнительные параметры',
+            atelierScope:'Область обработки',atelierTiming:'Автопереключение',atelierDelete:'Удалить',atelierApply:'Применить',atelierVersion:'Цветовой движок OKLCH',
             advanced:'Студия цвета', palettes:'Готовые палитры', clearPalette:'Убрать палитру',
             flipStrength:'Сила инверсии', temperature:'Температура (холоднее / теплее)', contrast:'Контраст',
             paletteStrength:'Сила раздельных цветов', roles:'Цвета по элементам', original:'Оригинал',
@@ -60,6 +67,13 @@
             myTheme: 'My theme', badFile: 'Could not read the file',
             noPresets: 'No valid presets in the file',
             imported: n => `Imported presets: ${n}`,
+            tabStudio:'Studio',tabPalettes:'Palettes',tabSettings:'Settings',atelierStatus:'Original theme',atelierActive:'Processing active',
+            atelierAuto:'Auto',atelierPreview:'Comparison',atelierTune:'Fine tuning',atelierSave:'Save current look',
+            atelierSaved:'Preset saved',atelierEmpty:'Your saved looks will appear here',atelierReset:'Reset appearance',
+            atelierResetHint:'Restore original colors. Presets will be kept.',atelierResetConfirm:'Reset current Theme Flip settings? Presets will be kept.',
+            atelierRoles:'Element editor',atelierRoleHint:'Enable a custom hue or lock the original color.',atelierManage:'Saved looks',
+            atelierCurrent:'Current look',atelierCustom:'Custom palette',atelierNative:'No palette',atelierMore:'Advanced controls',
+            atelierScope:'Processing scope',atelierTiming:'Automatic switching',atelierDelete:'Delete',atelierApply:'Apply',atelierVersion:'OKLCH color engine',
             advanced:'Color studio', palettes:'Ready-made palettes', clearPalette:'Clear palette',
             flipStrength:'Inversion strength', temperature:'Temperature (cool / warm)', contrast:'Contrast',
             paletteStrength:'Individual color strength', roles:'Colors by element', original:'Original',
@@ -998,6 +1012,13 @@
         }
         $('tf_mode_light')?.classList.toggle('tf-on', cur === 'light');
         $('tf_mode_dark')?.classList.toggle('tf-on', cur === 'dark');
+        $('tf_mode_light')?.setAttribute('aria-pressed',String(cur==='light'));
+        $('tf_mode_dark')?.setAttribute('aria-pressed',String(cur==='dark'));
+        const status=$('tf_status');
+        if(status){
+            status.textContent=(active?t('atelierActive'):t('atelierStatus'))+' · '+t(cur)+(settings.auto!=='off'?' · '+t('atelierAuto'):'');
+            status.classList.toggle('tf-live',active);
+        }
         renderPreview();
     }
 
@@ -1050,15 +1071,17 @@
         const known = SWATCHES.includes(settings.tint);
         document.querySelectorAll('#tf_sws .tf-sw[data-tint]').forEach(b => {
             const t = b.dataset.tint;
-            b.classList.toggle('tf-on', t === '' ? !settings.tintOn : (settings.tintOn && t === settings.tint));
+            const on=t === '' ? !settings.tintOn : (settings.tintOn && t === settings.tint);
+            b.classList.toggle('tf-on',on);b.setAttribute('aria-pressed',String(on));
         });
         $('tf_tint_c').value = /^#[0-9a-fA-F]{6}$/.test(settings.tint) ? settings.tint : '#8ec2f2';
         $('tf_tint_c').parentElement.classList.toggle('tf-on', settings.tintOn && !known);
-        document.querySelectorAll('#tf_auto_pills .tf-pill').forEach(b =>
-            b.classList.toggle('tf-on', b.dataset.auto === settings.auto));
+        document.querySelectorAll('#tf_auto_pills .tf-pill').forEach(b => {
+            const on=b.dataset.auto===settings.auto;b.classList.toggle('tf-on',on);b.setAttribute('aria-pressed',String(on));
+        });
         $('tf_from').value = settings.from;
         $('tf_to').value = settings.to;
-        $('tf_time_row').style.display = settings.auto === 'time' ? '' : 'none';
+        $('tf_time_row').hidden = settings.auto !== 'time';
         syncAdvanced();
     }
 
@@ -1083,12 +1106,72 @@
             color.value=a.colors[k]||'#888888';color.disabled=lock.checked;toggle.disabled=lock.checked;
         }
         const ex=$('tf_exclude');if(document.activeElement!==ex)ex.value=a.exclude.join(', ');
+        const selected=paletteIndex(a.colors);
+        document.querySelectorAll('#tf_palettes [data-palette]').forEach(b=>{const on=+b.dataset.palette===selected;b.classList.toggle('tf-on',on);b.setAttribute('aria-pressed',String(on));});
+        const label=$('tf_palette_name');if(label)label.textContent=selected>=0?PALETTES[selected].name:Object.keys(a.colors).length?t('atelierCustom'):t('atelierNative');
+        const clear=$('tf_palette_clear');if(clear)clear.disabled=!Object.keys(a.colors).length;
+    }
+    const ATELIER_TABS=['studio','palettes','settings'];
+    const ROLE_SECTIONS=[['role_bg',['bg','chat','user','bot','button']],['role_text',['text','em','quote','accent']],['role_border',['border','shadow','other']]];
+    function paletteIndex(colors){
+        return PALETTES.findIndex(p=>ROLE_KEYS.every((k,i)=>colors[k]===p.c[i]));
+    }
+    function selectAtelierTab(key,focus=false){
+        if(!ATELIER_TABS.includes(key))key='studio';
+        for(const tab of ATELIER_TABS){
+            const button=$('tf_tab_'+tab),panel=$('tf_panel_'+tab),on=tab===key;
+            if(button){button.classList.toggle('tf-on',on);button.setAttribute('aria-selected',String(on));button.tabIndex=on?0:-1;if(on&&focus)button.focus();}
+            if(panel)panel.hidden=!on;
+        }
+    }
+    function atelierRange(k,label,min,max,kind='sat'){
+        return `<label class="tf-control"><span class="tf-h"><span>${t(label)}</span><output id="tf_adv_${k}_v" for="tf_adv_${k}"></output></span><input type="range" class="tf-range tf-r-${kind}" id="tf_adv_${k}" min="${min}" max="${max}" step="1"></label>`;
     }
     function advancedMarkup(){
-        const palettes=PALETTES.map((p,i)=>`<button type="button" class="tf-palette" data-palette="${i}"><span class="tf-palette-strip">${[0,2,4,6,7].map(j=>`<i style="background:${p.c[j]}"></i>`).join('')}</span><span>${p.name}</span></button>`).join('');
-        const ranges=ADV_RANGES.map(([k,label,min,max])=>`<label class="tf-group"><span class="tf-h"><span>${t(label)}</span><span id="tf_adv_${k}_v"></span></span><input type="range" class="tf-range tf-r-sat" id="tf_adv_${k}" min="${min}" max="${max}" step="1"></label>`).join('');
-        const roles=ROLE_KEYS.map(k=>`<div class="tf-role"><span>${t('role_'+k)}</span><label title="${t('roleColor')}"><input type="checkbox" id="tf_ae_${k}" aria-label="${t('role_'+k)}: ${t('roleColor')}"></label><input type="color" id="tf_ac_${k}" class="tf-colorbtn" aria-label="${t('role_'+k)}"><label title="${t('lock')}"><input type="checkbox" id="tf_al_${k}" aria-label="${t('role_'+k)}: ${t('lock')}"></label></div>`).join('');
-        return `<details id="tf_advanced" class="tf-advanced"><summary>${t('advanced')}</summary><div class="tf-advanced-body"><div class="tf-h"><span>${t('palettes')}</span><button type="button" id="tf_palette_clear" class="menu_button">${t('clearPalette')}</button></div><div class="tf-palette-grid" id="tf_palettes">${palettes}</div>${ranges}<div class="tf-role tf-role-head"><b>${t('roles')}</b><small>${t('roleColor')}</small><span></span><small>${t('lock')}</small></div>${roles}<label class="tf-group"><b>${t('exclude')}</b><input id="tf_exclude" class="text_pole" type="text" maxlength="1600" placeholder="#my_panel, .my_widget"><small>${t('excludeHint')}</small></label></div></details>`;
+        const palettes=PALETTES.map((p,i)=>`<button type="button" class="tf-palette" data-palette="${i}" aria-pressed="false"><span class="tf-palette-strip">${[0,2,4,6,7].map(j=>`<i style="background:${p.c[j]}"></i>`).join('')}</span><span class="tf-palette-label">${p.name}<i class="fa-solid fa-check" aria-hidden="true"></i></span></button>`).join('');
+        const range=(key,kind)=>{const a=ADV_RANGES.find(x=>x[0]===key);return atelierRange(...a,kind);};
+        const roles=k=>`<div class="tf-role"><span class="tf-role-name">${t('role_'+k)}</span><label class="tf-role-check" title="${t('roleColor')}"><input type="checkbox" id="tf_ae_${k}" aria-label="${t('role_'+k)}: ${t('roleColor')}"><i class="fa-solid fa-eye-dropper" aria-hidden="true"></i></label><input type="color" id="tf_ac_${k}" class="tf-colorbtn" aria-label="${t('role_'+k)}"><label class="tf-role-check tf-lock" title="${t('lock')}"><input type="checkbox" id="tf_al_${k}" aria-label="${t('role_'+k)}: ${t('lock')}"><i class="fa-solid fa-lock" aria-hidden="true"></i></label></div>`;
+        const sections=ROLE_SECTIONS.map(([label,keys],i)=>`<details class="tf-role-section"${i===0?' open':''}><summary>${t(label)} <span>${keys.length}</span></summary><div>${keys.map(roles).join('')}</div></details>`).join('');
+        const sws=SWATCHES.map(c=>`<button type="button" class="tf-sw" data-tint="${c}" style="background:${c}" title="${c}" aria-label="${c}" aria-pressed="false"></button>`).join('');
+        const sample=id=>`<div class="tf-pv" id="${id}"><span class="tf-pvl">${id.endsWith('before')?t('before'):t('after')}</span><div class="tf-b tf-bu">${t('sQuote')}</div><div class="tf-b tf-bb"><em>${t('sItalic')}</em>${t('sRest')}</div><div class="tf-pv-compose" aria-hidden="true"><span></span><i class="fa-solid fa-paper-plane"></i></div></div>`;
+        const tabs=ATELIER_TABS.map((key,i)=>`<button type="button" id="tf_tab_${key}" role="tab" aria-controls="tf_panel_${key}" aria-selected="${i===0}" tabindex="${i===0?0:-1}" data-tab="${key}" class="tf-tab${i===0?' tf-on':''}"><i class="fa-solid ${['fa-sliders','fa-palette','fa-gear'][i]}" aria-hidden="true"></i><span>${t(['tabStudio','tabPalettes','tabSettings'][i])}</span></button>`).join('');
+        return `<div class="tf-shell" id="tf_advanced">
+          <div class="tf-masthead"><div class="tf-brand-mark" aria-hidden="true"><i class="fa-solid fa-circle-half-stroke"></i></div><div class="tf-brand"><strong>Theme Flip</strong><span> A T E L I E R </span></div><span class="tf-version">1.0</span></div>
+          <div class="tf-status" id="tf_status" role="status">${t('atelierStatus')}</div>
+          <div class="tf-tabs" id="tf_tabs" role="tablist" aria-label="Theme Flip">${tabs}</div>
+          <section class="tf-panel" id="tf_panel_studio" role="tabpanel" aria-labelledby="tf_tab_studio">
+            <div class="tf-seg"><button type="button" id="tf_mode_light" class="tf-segbtn" aria-pressed="false"><i class="fa-solid fa-sun" aria-hidden="true"></i> ${t('light')}</button><button type="button" id="tf_mode_dark" class="tf-segbtn" aria-pressed="false"><i class="fa-solid fa-moon" aria-hidden="true"></i> ${t('dark')}</button></div>
+            <div class="tf-preview" aria-label="${t('atelierPreview')}">${sample('tf_pv_before')}${sample('tf_pv_after')}</div>
+            <div class="tf-card"><div class="tf-h"><b>${t('tint')}</b><output id="tf_tint_v" for="tf_tint_amt"></output></div><div class="tf-sws" id="tf_sws"><button type="button" class="tf-sw tf-off" data-tint="" title="${t('noTint')}" aria-label="${t('noTint')}" aria-pressed="false"><i class="fa-solid fa-ban" aria-hidden="true"></i></button>${sws}<label class="tf-sw tf-custom" title="${t('customColor')}"><input type="color" id="tf_tint_c" aria-label="${t('customColor')}"></label></div><input type="range" id="tf_tint_amt" aria-label="${t('tint')}" class="tf-range tf-r-tint" min="0" max="100" step="1"></div>
+            <div class="tf-card tf-controls"><label class="tf-control"><span class="tf-h"><span>${t('sat')}</span><output id="tf_sat_v" for="tf_sat"></output></span><input type="range" id="tf_sat" class="tf-range tf-r-sat" min="30" max="160" step="1"></label><label class="tf-control"><span class="tf-h"><span>${t('bg')}</span><output id="tf_bg_v" for="tf_bg"></output></span><input type="range" id="tf_bg" class="tf-range tf-r-bg" min="-10" max="6" step="1"></label></div>
+            <details class="tf-card tf-fold"><summary>${t('atelierMore')}</summary><div class="tf-controls">${range('flip','bg')}${range('temp','temp')}${range('contrast','bg')}</div></details>
+            <button type="button" id="tf_save_shortcut" class="tf-action tf-primary"><i class="fa-solid fa-bookmark" aria-hidden="true"></i> ${t('atelierSave')}</button>
+          </section>
+          <section class="tf-panel" id="tf_panel_palettes" role="tabpanel" aria-labelledby="tf_tab_palettes" hidden>
+            <div class="tf-card"><div class="tf-h"><b>${t('palettes')}</b><button type="button" id="tf_palette_clear" class="tf-link">${t('clearPalette')}</button></div><div class="tf-palette-grid" id="tf_palettes">${palettes}</div><div class="tf-h tf-current"><span>${t('atelierCurrent')}</span><strong id="tf_palette_name"></strong></div>${range('strength','sat')}</div>
+            <div class="tf-card"><div class="tf-h"><b>${t('atelierRoles')}</b></div><small>${t('atelierRoleHint')}</small><div class="tf-role-head"><span></span><span title="${t('roleColor')}"><i class="fa-solid fa-eye-dropper" aria-hidden="true"></i></span><span></span><span title="${t('lock')}"><i class="fa-solid fa-lock" aria-hidden="true"></i></span></div>${sections}</div>
+            <div class="tf-card"><div class="tf-h"><b>${t('atelierManage')}</b><output id="tf_pr_count"></output></div><div class="tf-save-line"><input type="text" id="tf_pr_name" class="text_pole" maxlength="30" placeholder="${t('name')}" aria-label="${t('name')}"><button type="button" id="tf_pr_save" class="tf-action tf-primary">${t('save')}</button></div><div class="tf-chips" id="tf_pr_list"></div><div class="tf-actions"><button type="button" id="tf_pr_export" class="tf-action"><i class="fa-solid fa-download" aria-hidden="true"></i> ${t('export')}</button><button type="button" id="tf_pr_import" class="tf-action"><i class="fa-solid fa-upload" aria-hidden="true"></i> ${t('import')}</button><input type="file" id="tf_pr_file" accept=".json,application/json" hidden></div></div>
+          </section>
+          <section class="tf-panel" id="tf_panel_settings" role="tabpanel" aria-labelledby="tf_tab_settings" hidden>
+            <div class="tf-card"><div class="tf-h"><b>${t('atelierTiming')}</b></div><div class="tf-pills" id="tf_auto_pills"><button type="button" class="tf-pill" data-auto="off">${t('manual')}</button><button type="button" class="tf-pill" data-auto="system">${t('system')}</button><button type="button" class="tf-pill" data-auto="time">${t('time')}</button></div><div class="tf-time-row" id="tf_time_row" hidden><span>${t('lightFromTo')}</span><input type="time" id="tf_from" class="text_pole" aria-label="${t('lightFromTo')} 1"><input type="time" id="tf_to" class="text_pole" aria-label="${t('lightFromTo')} 2"></div></div>
+            <div class="tf-card"><div class="tf-h"><b>${t('atelierScope')}</b></div><label class="tf-setting"><span>${t('invert')}</span><input type="checkbox" id="tf_invert"></label><label class="tf-setting"><span>${t('chat')}<small>${t('chatHint')}</small></span><input type="checkbox" id="tf_chat"></label><label class="tf-control"><b>${t('exclude')}</b><input id="tf_exclude" class="text_pole" type="text" maxlength="1600" placeholder="#my_panel, .my_widget"><small>${t('excludeHint')}</small></label></div>
+            <div class="tf-card"><b>${t('atelierReset')}</b><small>${t('atelierResetHint')}</small><button type="button" id="tf_reset" class="tf-action"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> ${t('reset')}</button></div>
+            <div class="tf-footer">${t('atelierVersion')} · v1.0.0</div>
+          </section>
+        </div>`;
+    }
+    function bindAtelier(){
+        const tabs=$('tf_tabs');
+        tabs.addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)selectAtelierTab(b.dataset.tab);});
+        tabs.addEventListener('keydown',e=>{
+            const b=e.target.closest('[data-tab]');if(!b)return;
+            let i=ATELIER_TABS.indexOf(b.dataset.tab);
+            if(e.key==='ArrowRight')i=(i+1)%ATELIER_TABS.length;
+            else if(e.key==='ArrowLeft')i=(i+ATELIER_TABS.length-1)%ATELIER_TABS.length;
+            else if(e.key==='Home')i=0;else if(e.key==='End')i=ATELIER_TABS.length-1;else return;
+            e.preventDefault();selectAtelierTab(ATELIER_TABS[i],true);
+        });
+        $('tf_save_shortcut').addEventListener('click',()=>{selectAtelierTab('palettes');const input=$('tf_pr_name');input.focus();input.scrollIntoView?.({block:'nearest'});});
     }
     function bindAdvanced(changed){
         $('tf_palettes').addEventListener('click',e=>{const b=e.target.closest('[data-palette]');if(b&&choosePalette(+b.dataset.palette))changed(false);});
@@ -1106,78 +1189,15 @@
         if (!host) return false;
         if ($('theme_flip_settings')) return true;
 
-        const sws = SWATCHES.map(c => `<button class="tf-sw" data-tint="${c}" style="background:${c}" title="${c}"></button>`).join('');
-        const sample = id => `
-      <div class="tf-pv" id="${id}">
-        <span class="tf-pvl">${id.endsWith('before') ? t('before') : t('after')}</span>
-        <div class="tf-b tf-bu">${t('sQuote')}</div>
-        <div class="tf-b tf-bb"><em>${t('sItalic')}</em>${t('sRest')}</div>
-      </div>`;
-
-        const wrap = document.createElement('div');
-        wrap.id = 'theme_flip_settings';
-        wrap.className = 'extension_container';
-        wrap.innerHTML = `
-<div class="inline-drawer">
-  <div class="inline-drawer-toggle inline-drawer-header">
-    <b>Theme Flip</b>
-    <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
-  </div>
-  <div class="inline-drawer-content tf-root">
-    <div class="tf-seg">
-      <button id="tf_mode_light" class="tf-segbtn"><i class="fa-solid fa-sun"></i> ${t('light')}</button>
-      <button id="tf_mode_dark" class="tf-segbtn"><i class="fa-solid fa-moon"></i> ${t('dark')}</button>
-    </div>
-    <div class="tf-preview">${sample('tf_pv_before')}${sample('tf_pv_after')}</div>
-
-    <div class="tf-group">
-      <div class="tf-h"><span>${t('tint')}</span><span id="tf_tint_v"></span></div>
-      <div class="tf-sws" id="tf_sws">
-        <button class="tf-sw tf-off" data-tint="" title="${t('noTint')}"><i class="fa-solid fa-ban"></i></button>
-        ${sws}
-        <label class="tf-sw tf-custom" title="${t('customColor')}"><input type="color" id="tf_tint_c"></label>
-      </div>
-      <input type="range" id="tf_tint_amt" class="tf-range tf-r-tint" min="0" max="100" step="1">
-    </div>
-
-    <div class="tf-group"><div class="tf-h"><span>${t('sat')}</span><span id="tf_sat_v"></span></div>
-      <input type="range" id="tf_sat" class="tf-range tf-r-sat" min="30" max="160" step="1"></div>
-    <div class="tf-group"><div class="tf-h"><span>${t('bg')}</span><span id="tf_bg_v"></span></div>
-      <input type="range" id="tf_bg" class="tf-range tf-r-bg" min="-10" max="6" step="1"></div>
-
-    ${advancedMarkup()}
-
-    <div class="tf-group">
-      <div class="tf-h"><span>${t('auto')}</span></div>
-      <div class="tf-pills" id="tf_auto_pills">
-        <button class="tf-pill" data-auto="off">${t('manual')}</button>
-        <button class="tf-pill" data-auto="system">${t('system')}</button>
-        <button class="tf-pill" data-auto="time">${t('time')}</button>
-      </div>
-      <div class="tf-line" id="tf_time_row"><span>${t('lightFromTo')}</span><input type="time" id="tf_from" class="text_pole"><input type="time" id="tf_to" class="text_pole"></div>
-    </div>
-
-    <div class="tf-group tf-line">
-      <label class="checkbox_label" title="${t('chatHint')}"><input type="checkbox" id="tf_chat"><span>${t('chat')}</span></label>
-    </div>
-
-    <div class="tf-group">
-      <div class="tf-h"><span>${t('presets')}</span><span id="tf_pr_count"></span></div>
-      <div class="tf-line"><input type="text" id="tf_pr_name" class="text_pole" maxlength="30" placeholder="${t('name')}"><div id="tf_pr_save" class="menu_button">${t('save')}</div></div>
-      <div class="tf-chips" id="tf_pr_list"></div>
-      <div class="tf-line"><div id="tf_pr_export" class="menu_button">${t('export')}</div><div id="tf_pr_import" class="menu_button">${t('import')}</div><input type="file" id="tf_pr_file" accept=".json,application/json" hidden></div>
-    </div>
-
-    <div class="tf-group tf-line">
-      <label class="checkbox_label"><input type="checkbox" id="tf_invert"><span>${t('invert')}</span></label>
-      <div id="tf_reset" class="menu_button">${t('reset')}</div>
-    </div>
-  </div>
-</div>`;
+        const wrap=document.createElement('div');
+        wrap.id='theme_flip_settings';
+        wrap.className='extension_container';
+        wrap.innerHTML=`<div class="inline-drawer"><div class="inline-drawer-toggle inline-drawer-header"><b>Theme Flip · Atelier</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div><div class="inline-drawer-content">${advancedMarkup()}</div></div>`;
         host.appendChild(wrap);
 
         const changed = (animate) => { saveSettings(); syncPanel(); animate ? refresh({ animate: true }) : refreshLive(); };
         bindAdvanced(changed);
+        bindAtelier();
 
         $('tf_mode_light').addEventListener('click', () => setPolarity('light'));
         $('tf_mode_dark').addEventListener('click', () => setPolarity('dark'));
@@ -1213,6 +1233,7 @@
         $('tf_from').addEventListener('change', e => { settings.from = e.target.value || DEFAULTS.from; changed(true); });
         $('tf_to').addEventListener('change', e => { settings.to = e.target.value || DEFAULTS.to; changed(true); });
         $('tf_reset').addEventListener('click', () => {
+            if(!window.confirm(t('atelierResetConfirm')))return;
             settings = freshSettings();
             enabled = false; saveEnabled();
             saveSettings(); setupAuto(); syncPanel(); refresh({ animate: true });
@@ -1241,7 +1262,7 @@
 
         syncPanel();
         renderPresets();
-        renderPreview();
+        updateUi();
         return true;
     }
 
@@ -1274,7 +1295,7 @@
 
     function currentPreset(name) {
         const base = lastBaseLight ? 'light' : 'dark';
-        const cur = lastPlan ? lastPlan.target : base;
+        const cur = plan(lastBaseLight)?.target || base;
         return sanitizePreset({
             n: name,
             m: cur === 'light' ? 'l' : 'd',
@@ -1302,7 +1323,7 @@
     function savePresetFromUi() {
         const list = loadPresets();
         let name = ($('tf_pr_name').value || '').trim();
-        if (!name) name = t('presetN') + (list.length + 1);
+        if (!name) {let i=1;while(list.some(p=>p.n===t('presetN')+i))i++;name=t('presetN')+i;}
         if (!mergePreset(list, currentPreset(name))) {
             notify('warning', t('maxPresets', MAX_PRESETS));
             return;
@@ -1310,6 +1331,7 @@
         storePresets(list);
         $('tf_pr_name').value = '';
         renderPresets();
+        notify('success',t('atelierSaved'));
     }
 
     function applyPreset(p) {
@@ -1333,22 +1355,17 @@
         if (!box) return;
         const list = loadPresets();
         box.textContent = '';
-        list.forEach((p, i) => {
-            const chip = document.createElement('div');
-            chip.className = 'tf-chip';
-            chip.dataset.i = i;
-            chip.title = `${p.m === 'l' ? t('chipLight') : p.m === 'd' ? t('chipDark') : ''} · ${t('chipTint')} ${p.t ? p.a + '%' : t('chipNone')}`;
-            const dot = document.createElement('i');
-            dot.className = 'tf-dot';
-            if (p.t) dot.style.background = p.t;
-            const name = document.createElement('span');
-            name.textContent = p.n;
-            const x = document.createElement('b');
-            x.className = 'tf-x';
-            x.dataset.del = i;
-            x.textContent = '✕';
-            chip.append(dot, name, x);
-            box.appendChild(chip);
+        if(!list.length){const empty=document.createElement('small');empty.className='tf-empty';empty.textContent=t('atelierEmpty');box.appendChild(empty);}
+        list.forEach((p,i)=>{
+            const chip=document.createElement('div');chip.className='tf-chip';chip.dataset.i=i;
+            const apply=document.createElement('button');apply.type='button';apply.className='tf-chip-apply';apply.title=t('atelierApply')+': '+p.n;
+            const dot=document.createElement('i');dot.className='tf-dot';
+            const color=p.t||p.x?.colors?.accent||p.x?.colors?.bg;if(color)dot.style.background=color;
+            const name=document.createElement('span');name.textContent=p.n;
+            const mode=document.createElement('i');mode.className='fa-solid '+(p.m==='l'?'fa-sun':'fa-moon');mode.setAttribute('aria-hidden','true');
+            apply.append(dot,name,mode);
+            const del=document.createElement('button');del.type='button';del.className='tf-x';del.dataset.del=i;del.title=t('atelierDelete')+': '+p.n;del.setAttribute('aria-label',del.title);del.textContent='×';
+            chip.append(apply,del);box.appendChild(chip);
         });
         const cnt = $('tf_pr_count');
         if (cnt) cnt.textContent = `${list.length}/${MAX_PRESETS}`;
